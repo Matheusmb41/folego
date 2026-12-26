@@ -1,0 +1,13 @@
+{
+  "name": "folego",
+  "private": true,
+  "description": "Ferramentas para testar o app. O app em si não precisa de instalação.",
+  "scripts": {
+    "banco": "supabase start -x studio,postgres-meta,logflare,vector,imgproxy,realtime,supavisor,mailpit",
+    "test": "node testes/telas.js && node testes/banco.js && node testes/app.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "supabase": "3.8.0"
+  }
+}

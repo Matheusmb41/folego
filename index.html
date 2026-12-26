@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Fôlego</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://cbuwfcioyevpgajpiitw.supabase.co; img-src 'self' blob: https://cbuwfcioyevpgajpiitw.supabase.co; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'">
+<meta name="theme-color" content="#24272c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fôlego">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div id="app">
+  <main id="tela">
+    <section class="pista t-folga">
+      <div class="miolo">
+        <div class="topo"><span class="marca">Fôlego</span></div>
+        <div class="cab"><div><h1>Abrindo seus dados</h1><p id="espera">Só um instante.</p></div></div>
+        <div class="raias" aria-hidden="true"><span class="raia"></span><span class="raia"></span><span class="raia"></span><span class="raia"></span><span class="raia"></span><span class="raia"></span><span class="raia"></span></div>
+      </div>
+    </section>
+  </main>
+  <nav id="abas" aria-label="Partes do app"></nav>
+</div>
+<dialog id="folha" aria-labelledby="folhaTitulo"></dialog>
+<div id="aviso" role="status" aria-live="polite"></div>
+<div id="dica" role="tooltip" hidden></div>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="regras.js"></script>
+<script src="dados.js"></script>
+<script src="telas.js"></script>
+</body>
+</html>

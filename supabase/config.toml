@@ -1,0 +1,19 @@
+# Cópia local do banco, só para testes: `npx supabase start` (precisa do Docker).
+project_id = "folego"
+
+[api]
+schemas = ["public"]
+
+[db]
+major_version = 17
+
+[auth]
+site_url = "http://127.0.0.1:8080"
+minimum_password_length = 8
+
+[auth.email]
+enable_confirmations = true
+
+# Confere o próprio código, por isso não pede login.
+[functions.codigo]
+verify_jwt = false
