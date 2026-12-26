@@ -19,7 +19,7 @@ App pessoal de corrida. Mostra o treino do dia e o plano, recebe as corridas com
 | Links curtos para criar a senha, ver imagem e baixar a cópia | `supabase/functions/codigo/` |
 | Instruções para o Claude | `docs/manual-do-claude.md` |
 
-São páginas simples, sem etapa de montagem. O que entra na `main` vai para o ar pelo GitHub Pages em cerca de um minuto.
+São páginas simples, sem etapa de montagem. O que entra na `main` vai para o ar sozinho: as telas pelo GitHub Pages, em cerca de um minuto, e o que há em `supabase/` pela integração do Supabase com o GitHub, que aplica as migrações novas e a função.
 
 A chave em `config.js` pode ficar à vista: ela só identifica o projeto. Quem protege os dados são as regras de acesso das tabelas, e `testes/banco.js` confere que sem login nada abre.
 
