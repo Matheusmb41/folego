@@ -1,147 +1,104 @@
-/* Dados do app. Ficam no Supabase, atrás de login: o app usa a API, e o Claude lê e grava as mesmas tabelas por SQL.
-   O aparelho guarda uma cópia da última leitura, para o treino do dia abrir mesmo sem sinal.
-   Com ?exemplo no endereço, o app mostra exemplo/dados.json e não salva nada. */
+/* Dados do app. Dentro do Claude ficam no banco do próprio app, que só abre na conta do dono: não há login, e o Claude lê e grava
+   os mesmos documentos pela conversa. Fora do Claude o app é uma vitrine: mostra exemplo/dados.json, inventado, e não salva nada. */
 
-const CHAVES = { treinos: 'id', corridas: 'id', recados: 'id', mudancas: 'id', semanas: 'semana', dias: 'data' }; // tabela: a coluna que identifica a linha
-const NO_BANCO = { treinoId: 'treino_id', corridaId: 'corrida_id', diasLivres: 'dias_livres' }; // os nomes que mudam do app para o banco
-const NO_APP = Object.fromEntries(Object.entries(NO_BANCO).map(([a, b]) => [b, a]));
-const traduzir = (d, nomes) => Object.fromEntries(Object.entries(d).map(([k, v]) => [nomes[k] || k, v]));
-
+const COLECOES = ['treinos', 'corridas', 'recados', 'mudancas', 'semanas', 'dias'];
+const demo = !window.claude?.use;
+const hoje = () => demo ? '2026-12-26' : iso(new Date()); // a vitrine para no dia em que os dados inventados fazem mais sentido
 const loja = {
-  modo: 'abrindo',    // abrindo | entrar | nuvem | demo
-  config: undefined,  // undefined: ainda não chegou; null: não existe plano
-  lidoEm: 0,          // quando os dados vieram do banco
-  semSinal: false,    // a última leitura falhou
-  email: '',
-  codigo: '',         // do link de acesso: serve para criar a conta ou trocar a senha
+  modo: 'abrindo',      // abrindo | nuvem | demo
+  config: undefined,    // undefined: ainda não chegou; null: não existe plano
+  semSinal: false,      // faz 10 s que o banco não confirma os dados
+  fechado: false,       // o Claude não abre o banco nesta tela, e insistir não muda nada
+  fotos: undefined,     // enviar imagens, baixar arquivos e perguntar ao Claude: null onde esta tela não deixa
+  descargas: undefined,
+  ia: undefined,
 };
-for (const c in CHAVES) loja[c] = new Map();
+for (const c of COLECOES) loja[c] = new Map();
 
-const demo = new URLSearchParams(location.search).has('exemplo');
-const banco = demo ? null : supabase.createClient(BANCO.url, BANCO.chave, {
-  auth: { storageKey: 'folego-login', detectSessionInUrl: false },
-  global: { fetch: (u, o = {}) => fetch(u, { ...o, signal: o.signal || AbortSignal.timeout(String(u).includes('/storage/') ? 90000 : 20000) }) },
-});
-let aoMudar = () => {};
+let banco = null, aoMudar = () => {};
 const lista = col => [...loja[col]].map(([id, d]) => ({ id, ...d }));
-const contexto = () => ({ cfg: loja.config, treinos: lista('treinos'), corridas: lista('corridas'), hoje: iso(new Date()) });
-const pronto = () => loja.config !== undefined && (loja.modo === 'nuvem' || loja.modo === 'demo');
-const certo = ({ data, error }) => { if (error) throw error; return data; };
+const contexto = () => ({ cfg: loja.config, treinos: lista('treinos'), corridas: lista('corridas'), hoje: hoje() });
+const pronto = () => loja.config !== undefined && (demo || COLECOES.every(c => chegou.has(c)));
 
-/* ---------- memória do aparelho ---------- */
-const aparelho = {
-  ler(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
-  guardar(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem espaço: o app segue só com a rede */ } },
-};
-const temLogin = () => !!aparelho.ler('folego-login');
-
-/* ---------- abrir, entrar e sair ---------- */
-function abrirDados(avisar, codigo) {
-  aoMudar = avisar; loja.codigo = codigo;
-  if (demo) return abrirDemo();
-  const copia = temLogin() && aparelho.ler('folego-copia');
-  if (codigo) { loja.modo = 'entrar'; aoMudar(); }
-  else if (copia) {
-    receber(copia.dados); loja.lidoEm = copia.em; aoMudar();
-    setTimeout(() => { if (loja.lidoEm === copia.em && temLogin()) { loja.semSinal = true; aoMudar(); } }, 5000); // sem rede, a renovação do login demora a desistir
-  }
-  banco.auth.onAuthStateChange((evento, sessao) => {
-    if (sessao) loja.email = sessao.user.email;
-    if (evento === 'SIGNED_OUT') esquecer();
-    else if (evento === 'INITIAL_SESSION' && !codigo) setTimeout(() => temLogin() ? atualizar() : esquecer()); // fora do aviso, que segura a sessão
-  });
-  const acordar = () => { if (!document.hidden && temLogin() && !loja.codigo) atualizar(); };
-  document.addEventListener('visibilitychange', acordar);
-  for (const ev of ['focus', 'online']) addEventListener(ev, acordar);
-  setInterval(acordar, 60000);
+/* ---------- abrir ---------- */
+async function abrirDados(avisar) {
+  aoMudar = avisar;
+  if (demo) return abrirVitrine();
+  for (const [nome, onde] of [['assets', 'fotos'], ['downloads', 'descargas'], ['sample', 'ia']]) usar(nome).then(x => { loja[onde] = x; aoMudar(); });
+  conferirSinal();
+  banco = await usar('db');
+  if (!banco) { loja.fechado = true; return aoMudar(); }
+  loja.modo = 'nuvem';
+  ouvir('config', banco.doc('app/config'), s => !s.exists, s => { loja.config = s.exists ? s.data() : null; });
+  for (const c of COLECOES) ouvir(c, banco.collection(c), s => s.empty, s => { loja[c] = new Map(s.docs.map(d => [d.id, d.data()])); });
 }
-async function abrirDemo() {
+const usar = nome => window.claude.use(nome).catch(() => null);
+async function abrirVitrine() {
+  limparVersaoAntiga().catch(() => {});
   const x = await (await fetch('exemplo/dados.json')).json();
-  loja.config = x.config; for (const c in CHAVES) loja[c] = new Map(Object.entries(x[c]));
+  loja.config = x.config; for (const c of COLECOES) loja[c] = new Map(Object.entries(x[c]));
   loja.modo = 'demo'; aoMudar();
 }
-async function entrar(email, senha) {
-  certo(await banco.auth.signInWithPassword({ email, password: senha }));
-  await atualizar();
-  if (loja.modo !== 'nuvem') throw { code: '' };
-}
-/* Cria a conta ou troca a senha, com o código do link que o Claude manda */
-async function criarAcesso(email, senha) {
-  const { error } = await banco.functions.invoke('codigo', { body: { codigo: loja.codigo, email, senha } });
-  if (error) throw { code: (await error.context?.json?.().catch(() => null))?.erro || '' };
-  loja.codigo = ''; history.replaceState(null, '', location.pathname); // o código já valeu
-  return entrar(email, senha);
-}
-const sair = async () => certo(await banco.auth.signOut({ scope: 'local' }));
-function esquecer() {
-  for (const k of ['folego-copia', 'folego-imagens']) aparelho.guardar(k, null);
-  urls.clear(); for (const c in CHAVES) loja[c] = new Map();
-  Object.assign(loja, { modo: 'entrar', config: undefined, email: '', semSinal: false }); aoMudar();
+
+/* Quem usou a versão com login ainda pode ter sobras dela neste navegador. Só mexe no que é deste app: o endereço é dividido com outros sites. */
+async function limparVersaoAntiga() {
+  for (const k of ['copia', 'login', 'imagens', 'rascunho']) localStorage.removeItem('folego-' + k);
+  await caches.delete('folego');
+  const r = await navigator.serviceWorker.getRegistration(); if (r?.scope === new URL('./', location.href).href) await r.unregister();
 }
 
-/* ---------- leitura: tudo de uma vez ---------- */
-let escritas = 0, lendo = null;
-function receber(dados) {
-  loja.config = dados.config && traduzir(dados.config, NO_APP);
-  for (const c in CHAVES) loja[c] = new Map(dados[c].map(({ [CHAVES[c]]: id, ...d }) => [String(id), traduzir(d, NO_APP)]));
-  loja.modo = 'nuvem';
+/* ---------- leitura: o banco avisa sozinho a cada mudança, daqui ou da conversa ---------- */
+const chegou = new Set(), certas = new Set(); // o que já tem o que mostrar, e o que o banco já confirmou
+const SEM_VOLTA = ['revoked', 'not_granted', 'capability_disabled', 'capability_removed', 'invalid_argument'];
+function ouvir(nome, onde, vazio, receber) {
+  onde.onSnapshot(s => {
+    const certo = !s.metadata.fromCache;
+    if (certo || !vazio(s)) { receber(s); chegou.add(nome); } // vazio e sem confirmação pode não ser verdade
+    certo ? certas.add(nome) : certas.delete(nome);
+    conferirSinal(); aoMudar();
+  }, er => {
+    certas.delete(nome);
+    if (SEM_VOLTA.includes(er?.code)) loja.fechado = true; else setTimeout(ouvir, 5000, nome, onde, vazio, receber);
+    conferirSinal(); aoMudar();
+  });
 }
-function atualizar() {
-  return lendo ||= (async () => {
-    try {
-      let dados, antes;
-      do { antes = escritas; dados = await insistir(() => banco.rpc('dados')); } while (antes !== escritas); // gravou no meio da leitura: lê de novo
-      receber(dados); loja.lidoEm = Date.now(); loja.semSinal = false; pedidas.clear();
-      aparelho.guardar('folego-copia', { em: loja.lidoEm, dados });
-    } catch { loja.semSinal = temLogin(); }
-    lendo = null; aoMudar();
-  })();
+let relogio = 0;
+function conferirSinal() {
+  if (certas.size > COLECOES.length) { clearTimeout(relogio); relogio = 0; loja.semSinal = false; }
+  else relogio ||= setTimeout(() => { loja.semSinal = true; aoMudar(); }, 10000);
 }
 
-/* ---------- gravação: uma linha de cada vez, na ordem ---------- */
+/* ---------- gravação: um documento de cada vez, na ordem ---------- */
 let fila = Promise.resolve();
 const novoId = p => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 function naFila(pedir, local) {
-  const vez = fila.then(async () => {
-    if (!demo) { escritas++; try { await insistir(pedir); } finally { escritas++; } }
-    local(); aoMudar();
-  });
+  const vez = fila.then(async () => { if (!demo) await insistir(pedir); local(); aoMudar(); });
   fila = vez.catch(() => {});
   return vez;
 }
+const comPrazo = (p, ms) => Promise.race([p, new Promise((_, nao) => setTimeout(nao, ms, { code: 'unavailable' }))]);
 async function insistir(pedir) {
-  if (navigator.onLine === false) throw { code: '' }; // sem rede nenhuma: avisa na hora
-  const r = await pedir();
-  if (!r.error || r.error.code) return certo(r); // com código, o banco respondeu: insistir não muda nada
-  await new Promise(ok => setTimeout(ok, 800));
-  return certo(await pedir());
+  if (navigator.onLine === false || loja.fechado) throw { code: 'unavailable' }; // sem rede nenhuma: avisa na hora
+  try { return await comPrazo(pedir(), 20000); } catch (er) {
+    if (er?.code !== 'unavailable') throw er;
+    await new Promise(ok => setTimeout(ok, 600 + Math.random() * 600));
+    return comPrazo(pedir(), 20000);
+  }
 }
-const juntar = (col, id, campos) => loja[col].set(id, { ...loja[col].get(id), ...campos });
-/* cria a linha ou troca os campos dados */
-const gravar = (col, id, campos) => naFila(() => banco.from(col).upsert({ [CHAVES[col]]: id, ...traduzir(campos, NO_BANCO) }), () => juntar(col, id, campos));
-/* troca os campos dados, se a linha existir */
-const mudar = (col, id, campos) => naFila(() => banco.from(col).update(traduzir(campos, NO_BANCO)).eq(CHAVES[col], id), () => { if (loja[col].has(id)) juntar(col, id, campos); });
-const apagar = (col, id) => naFila(() => banco.from(col).delete().eq(CHAVES[col], id), () => loja[col].delete(id));
-const mudarConfig = campos => naFila(() => banco.from('config').update(traduzir(campos, NO_BANCO)).eq('id', 'config'), () => { if (loja.config) Object.assign(loja.config, campos); });
+const doc = (col, id) => banco.doc(`${col}/${id}`);
+/* grava o documento inteiro */
+const gravar = (col, id, dados) => naFila(() => doc(col, id).set(dados), () => loja[col].set(id, dados));
+/* troca só os campos dados, num documento que existe */
+const mudar = (col, id, campos) => naFila(() => doc(col, id).update(campos), () => loja[col].set(id, { ...loja[col].get(id), ...campos }));
+const apagar = (col, id) => naFila(() => doc(col, id).delete(), () => loja[col].delete(id));
+const mudarConfig = campos => naFila(() => doc('app', 'config').update(campos), () => { loja.config = { ...loja.config, ...campos }; });
 
-const recado = (tipo, texto, extra = {}) => gravar('recados', novoId('r'), { tipo, texto, data: iso(new Date()), em: new Date().toISOString(), aberto: true, ...extra });
+const recado = (tipo, texto, extra = {}) => gravar('recados', novoId('r'), { tipo, texto, data: hoje(), em: new Date().toISOString(), aberto: true, ...extra });
 
-/* ---------- imagens: ficam numa pasta fechada, e o banco assina um link de um dia para mostrar cada uma ---------- */
-const DIA = 864e5, urls = new Map(aparelho.ler('folego-imagens') || []), pedidas = new Set(), aAssinar = [];
-function urlFoto(arquivo) {
-  if (!arquivo || demo) return arquivo || '';
-  const u = urls.get(arquivo);
-  if (u && u.vence > Date.now()) return u.url;
-  if (!pedidas.has(arquivo)) { pedidas.add(arquivo); if (aAssinar.push(arquivo) === 1) setTimeout(assinar); } // uma vez por leitura dos dados
-  return '';
-}
-async function assinar() {
-  const nomes = aAssinar.splice(0), { data } = await banco.storage.from('imagens').createSignedUrls(nomes, DIA / 1000);
-  if (!data) return;
-  data.forEach((d, i) => { if (d.signedUrl) urls.set(nomes[i], { url: d.signedUrl, vence: Date.now() + DIA - 6e4 }); });
-  aparelho.guardar('folego-imagens', [...urls].filter(([, u]) => u.vence > Date.now() && !u.url.startsWith('blob:')));
-  aoMudar();
-}
+/* ---------- imagens: ficam guardadas no app, e a corrida guarda o id ---------- */
+const novas = new Map(); // enviadas agora: o endereço local, para aparecerem sem baixar
+const urlFoto = id => !id || demo ? id || '' : novas.get(id) || (/^[\w-]{16,64}$/.test(id) ? '/_blob/' + id : '');
+const baixarFoto = async id => { const r = await fetch(urlFoto(id)); if (!r.ok) throw r.status; return r.blob(); };
 
 /* A figurinha do Strava tem fundo transparente e, quase sempre, texto branco: num fundo branco os números somem.
    Aqui sai a cor de fundo contrária à do que está desenhado e a área que tem desenho, para cortar as sobras vazias. */
@@ -176,14 +133,13 @@ async function reduzir(arquivo, lado = 1800) {
 async function enviarFoto(arquivo) {
   const b = await reduzir(arquivo), url = URL.createObjectURL(b);
   if (demo) return url;
-  const nome = `${iso(new Date())}-${Math.random().toString(36).slice(2, 10)}.${b.type.slice(6).replace('jpeg', 'jpg')}`;
-  certo(await banco.storage.from('imagens').upload(nome, b, { contentType: b.type, cacheControl: '31536000' }));
-  urls.set(nome, { url, vence: Infinity }); // quem acabou de enviar não precisa baixar
-  return nome;
+  const { id } = await comPrazo(loja.fotos.upload(b), 90000);
+  novas.set(id, url);
+  return id;
 }
 /* daCorrida: a corrida que acabou de largar a imagem; se outra ainda usa, a imagem fica */
-function apagarFoto(arquivo, daCorrida) {
-  if (!arquivo || lista('corridas').some(k => k.imagem === arquivo && k.id !== daCorrida)) return;
-  if (demo) return URL.revokeObjectURL(arquivo);
-  urls.delete(arquivo); banco.storage.from('imagens').remove([arquivo]).catch(() => {});
+function apagarFoto(id, daCorrida) {
+  if (!id || lista('corridas').some(k => k.imagem === id && k.id !== daCorrida)) return;
+  if (demo) return URL.revokeObjectURL(id);
+  novas.delete(id); loja.fotos?.delete(id).catch(() => {});
 }

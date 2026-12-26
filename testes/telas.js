@@ -1,12 +1,8 @@
-/* Passa por todas as telas com os dados de exemplo, sem banco: nada cortado, nenhum erro, e cada formulário faz o que diz.
+/* Passa por todas as telas com os dados de exemplo: nada cortado, nenhum erro, e cada formulário faz o que diz.
    node testes/telas.js        (as fotos ficam na pasta temporária, em folego-fotos) */
 const assert = require('assert/strict'), fs = require('fs'), path = require('path');
-const { abrir, fim } = require('./ver');
+const { rodar, clicar, marcar, texto, folha, dados } = require('./ver');
 const ABAS = ['hoje', 'plano', 'corridas', 'evolucao'], FOLHAS = { registrar: '#a-mais', ajustes: '#bAjustes' };
-const clicar = (p, s) => p.locator(s).first().click({ timeout: 4000 }).then(() => p.waitForTimeout(120));
-const marcar = (p, nome, v) => p.locator(`#folha [name=${nome}][value="${v}"]`).check({ force: true });
-const tela = p => p.locator('#tela').innerText().then(t => t.replace(/\s+/g, ' ')), folha = p => p.locator('#folha').innerText().then(t => t.replace(/\s+/g, ' '));
-const dados = (p, f, x) => p.evaluate(`(${f})(${JSON.stringify(x)})`); // roda com as variáveis do app
 
 /* ---------- nada sai da tela ---------- */
 const aspecto = (nome, op) => [`${nome}: nada cortado`, op, async (p, { foto, sobra }) => {
@@ -16,7 +12,7 @@ const aspecto = (nome, op) => [`${nome}: nada cortado`, op, async (p, { foto, so
 }];
 
 const casos = [
-  aspecto('claro', {}), aspecto('escuro', { tema: 'dark' }), aspecto('estreito', { w: 320, h: 568 }), aspecto('computador', { w: 1280, h: 800 }),
+  aspecto('claro', {}), aspecto('escuro', { tema: 'dark' }), aspecto('estreito', { w: 320, h: 568 }), aspecto('computador', { w: 1280, h: 800 }), aspecto('vitrine', { vitrine: true }),
   aspecto('segunda', { data: '2026-12-28T07:00:00' }), aspecto('prova', { data: '2027-03-21T07:00:00' }), aspecto('depois', { data: '2027-04-02T07:00:00' }), aspecto('antes', { data: '2026-11-25T07:00:00' }),
 
   ['registrar: cobra o que falta e escreve o tempo sozinho', {}, async p => {
@@ -62,8 +58,4 @@ const casos = [
     }
   }],
 ];
-(async () => {
-  let ruim = 0; const so = process.argv[2], fazer = casos.filter(([n]) => !so || n.includes(so));
-  const um = async () => { for (let c; (c = fazer.shift());) { const [nome, op, f] = c, a = await abrir(op); try { await f(a.p, a); assert.deepEqual(a.erros, []); console.log('ok  ', nome); } catch (e) { ruim = 1; console.log('ERRO', nome, '\n    ', String(e.stack).split('\n').slice(0, 6).join('\n     ')); await a.foto(`erro-${nome.replace(/\W+/g, '-')}`).catch(() => {}); } await a.fechar(); } };
-  await Promise.all([um(), um(), um(), um()]); await fim(); process.exit(ruim);
-})();
+rodar(casos);

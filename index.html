@@ -3,15 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Fôlego</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:search" content="App pessoal de corrida para o celular, em português. Mostra o treino do dia num número de peito, a semana como raias de uma pista e o plano até a prova. Recebe as corridas com a imagem do Strava, mostra a avaliação do Claude, confere regras de segurança e desenha a evolução. Também conhecido como plano de treino de corrida, treinador de corrida ou diário de corridas.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://cbuwfcioyevpgajpiitw.supabase.co; img-src 'self' blob: https://cbuwfcioyevpgajpiitw.supabase.co; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#24272c">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Fôlego">
-<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icones/icone-180.png">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
@@ -30,9 +26,9 @@
 <dialog id="folha" aria-labelledby="folhaTitulo"></dialog>
 <div id="aviso" role="status" aria-live="polite"></div>
 <div id="dica" role="tooltip" hidden></div>
-<script src="vendor/supabase.js"></script>
-<script src="config.js"></script>
 <script src="regras.js"></script>
+<script src="copia.js"></script>
+<script src="ia.js"></script>
 <script src="dados.js"></script>
 <script src="telas.js"></script>
 </body>

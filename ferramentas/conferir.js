@@ -1,16 +1,17 @@
 /* Confere o plano com as mesmas regras do app, antes de gravar uma mudança.
-   node ferramentas/conferir.js dados.json [proposta.json]
-     dados.json     a cópia do banco: select interno.link('copia')
-     proposta.json  {"config": {…}, "treinos": [{…}], "tirar": ["id"]}, com os nomes do banco; o que não estiver aqui fica como está */
-const fs = require('fs'), path = require('path');
-const { iso, DIAS, diaSem, dataMini, fmtKm, kmParte, semanaDe, diasSemana, kmPlanejado, conferir } = require(path.join(__dirname, '..', 'regras.js'));
-const [dados, proposta = {}] = process.argv.slice(2).map(f => JSON.parse(fs.readFileSync(f, 'utf8')));
+   node ferramentas/conferir.js app=… treinos=… corridas=… [proposta=proposta.json]     (arquivos de db_list; veja ler.js)
+   node ferramentas/conferir.js copia=folego-AAAA-MM-DD.html [proposta=proposta.json]
+     proposta.json  {"config": {…}, "treinos": [{"id": "…", …}], "tirar": ["id"]}; o que não estiver aqui fica como está */
+const fs = require('fs');
+const { iso, DIAS, diaSem, dataMini, fmtKm, kmParte, semanaDe, diasSemana, kmPlanejado, conferir } = require('../regras.js');
+const { args, lerDados } = require('./ler.js');
+const dados = lerDados(), proposta = args.proposta ? JSON.parse(fs.readFileSync(args.proposta, 'utf8')) : {};
 
-const c = { ...dados.config, ...proposta.config }, cfg = { ...c, diasLivres: c.dias_livres, regras: c.regras || { longaPct: 10, semanaPct: 10, leveCada: 4, descansoMin: 2 } };
-const treinos = new Map(dados.treinos.map(t => [t.id, t]));
+const cfg = { ...dados.config, ...proposta.config }, treinos = new Map(dados.treinos.map(t => [t.id, t]));
+cfg.regras ||= { longaPct: 10, semanaPct: 10, leveCada: 4, descansoMin: 2 };
 for (const t of proposta.treinos || []) treinos.set(t.id, { status: 'planejado', ...treinos.get(t.id), ...t });
 for (const id of proposta.tirar || []) if (!treinos.delete(id)) throw new Error(`Não existe treino com o id ${id}.`);
-const ctx = { cfg, treinos: [...treinos.values()], corridas: dados.corridas.map(k => ({ ...k, treinoId: k.treino_id })), hoje: iso(new Date()) };
+const ctx = { cfg, treinos: [...treinos.values()], corridas: dados.corridas, hoje: iso(new Date()) };
 
 let falhas = 0; const falha = t => { falhas++; console.log('   ! ' + t); };
 for (let n = Math.max(1, semanaDe(ctx, ctx.hoje)); n <= cfg.semanas; n++) {

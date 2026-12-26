@@ -1,40 +1,40 @@
 # Fôlego
 
-App pessoal de corrida. Mostra o treino do dia e o plano, recebe as corridas com a imagem do Strava e guarda tudo num banco de dados. O plano, a avaliação das corridas e as mudanças são feitos numa conversa com o Claude, que grava o resultado no mesmo banco.
+App pessoal de corrida. Mostra o treino do dia e o plano, recebe as corridas com a imagem do Strava e acompanha a evolução. O plano, a avaliação das corridas e as mudanças são feitos com o Claude, e nada muda no plano sem o sim do dono.
 
-**O código é público, os dados não.** O plano, as corridas e as imagens ficam no Supabase, e só abrem com o login do dono.
+**Isto é uma vitrine.** O app de verdade roda dentro do Claude e só abre na conta do dono. Aqui os dados são inventados, e o que você mudar some quando a página recarrega.
 
-- App: https://matheusmb41.github.io/folego/
-- Demonstração com dados inventados: https://matheusmb41.github.io/folego/?exemplo
+- Vitrine: https://matheusmb41.github.io/folego/
 
 ## Como funciona
 
 | Parte | Onde fica |
 |---|---|
 | Telas | `index.html`, `estilo.css`, `telas.js` |
-| Leitura e gravação | `dados.js`, com o endereço do banco em `config.js` |
+| Leitura e gravação | `dados.js`: no Claude, o banco do artefato; aqui, os dados inventados de `exemplo/` |
 | Regras de segurança do plano | `regras.js` |
-| Abrir sem sinal | `sw.js` |
-| Tabelas e permissões | `supabase/migrations/` |
-| Links curtos para criar a senha, ver imagem e baixar a cópia | `supabase/functions/codigo/` |
+| Pergunta ao Claude dentro do app | `ia.js` |
+| Cópia dos dados numa página que abre sozinha | `copia.js` |
+| Programas que o Claude usa: conferir o plano, copiar e repor os dados, atualizar o widget | `ferramentas/` |
 | Instruções para o Claude | `docs/manual-do-claude.md` |
 
-São páginas simples, sem etapa de montagem. O que entra na `main` vai para o ar sozinho: as telas pelo GitHub Pages, em cerca de um minuto, e o que há em `supabase/` pela integração do Supabase com o GitHub, que aplica as migrações novas e a função.
-
-A chave em `config.js` pode ficar à vista: ela só identifica o projeto. Quem protege os dados são as regras de acesso das tabelas, e `testes/banco.js` confere que sem login nada abre.
+O app e a vitrine usam os mesmos arquivos. São páginas simples, sem etapa de montagem. O que entra na `main` vai para a vitrine sozinho, pelo GitHub Pages, em cerca de um minuto.
 
 ## Testar
 
-Precisa de Node, Docker, `psql` e Chrome. Os testes usam uma cópia local do banco, nunca o de verdade.
+Precisa de Node e do Chrome.
 
 ```
 npm install
-npm run banco
 npm test
 ```
 
-`node testes/telas.js` roda sem o banco, só com os dados de exemplo.
+| Teste | O que confere |
+|---|---|
+| `testes/telas.js` | as telas, com os dados inventados |
+| `testes/app.js` | o app dentro de um Claude de mentira: gravar, enviar imagem, perguntar, ficar sem internet |
+| `testes/vitrine.js` | que a vitrine avisa que é inventada, não guarda nada e não fala com nenhum outro site. Com `SITE=https://…` testa a que está no ar |
 
 ## Licenças de terceiros
 
-[supabase-js](https://github.com/supabase/supabase-js) (MIT) em `vendor/` e a fonte [Barlow](https://github.com/jpt/barlow) (OFL) em `fontes/`, cada uma com a licença ao lado.
+A fonte [Barlow](https://github.com/jpt/barlow) (OFL) está em `fontes/`, com a licença ao lado.

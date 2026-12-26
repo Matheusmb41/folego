@@ -6,6 +6,8 @@ const TIPOS = {
   longo: { nome: 'Longo', forte: true },
   prova: { nome: 'Prova', forte: true },
 };
+const SENT = { facil: 'Fácil', bom: 'Bom', dificil: 'Difícil' };
+const FORCA = { leve: 'leve', media: 'média', forte: 'forte' };
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const DIAS3 = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -31,6 +33,7 @@ const fmtTempo = s => {
   return h ? `${h}:${doisDig(m)}:${doisDig(r)}` : `${m}:${doisDig(r)}`;
 };
 const fmtRitmo = s => fmtTempo(s);
+const horas = s => `${Math.floor(s / 3600)}h${doisDig(Math.round(s % 3600 / 60))}`;
 const fmtFaixa = r => !r ? '' : r[0] === r[1] ? fmtRitmo(r[0]) : `${fmtRitmo(r[0])} a ${fmtRitmo(r[1])}`;
 const lerKm = t => { const n = parseFloat(String(t).replace(/\s/g, '').replace(',', '.')); return n > 0 && n < 200 ? n : null; };
 /* "4530" vira 45:30 e "13530" vira 1:35:30: o teclado de números do iPhone não tem dois-pontos */
@@ -52,6 +55,17 @@ const segParte = p => (p.vezes || 1) * (p.km * (p.ritmo[0] + p.ritmo[1]) / 2 + (
 const segTreino = t => (t.partes || []).reduce((a, p) => a + (p.ritmo ? segParte(p) : 0), 0);
 /* a faixa de ritmo que resume o treino é a da parte mais exigente */
 const partePrincipal = t => (t.partes || []).reduce((m, p) => !m || p.esforco > m.esforco || (p.esforco === m.esforco && kmParte(p) > kmParte(m)) ? p : m, null);
+const ritmoDe = c => c.km && c.seg ? c.seg / c.km : null;
+/* As partes de um treino que mudou de km ou de ritmo: cresce ou encolhe a maior parte sem tiros, e o ritmo novo vale para a parte principal.
+   Se o tipo mudou ou não sobra parte para encolher, o treino vira uma corrida contínua. */
+function ajustarPartes(velho, tipo, km, ritmo) {
+  const partes = velho?.tipo === tipo ? (velho.partes || []).map(p => ({ ...p })) : [], dif = partes.length ? km - velho.km : 0;
+  const maior = partes.filter(p => !p.vezes).sort((a, b) => b.km - a.km)[0], pr = partePrincipal({ partes });
+  if (ritmo && pr) pr.ritmo = ritmo;
+  if (partes.length && !dif) return partes;
+  if (maior && maior.km + dif >= 0.4) { maior.km = Math.round((maior.km + dif) * 100) / 100; return partes; }
+  return [{ nome: tipo === 'forte' ? 'No ritmo' : 'Corrida contínua', km, ritmo: ritmo || [420, 460], esforco: tipo === 'forte' ? 3 : 2 }];
+}
 
 /* ---------- semanas do plano ----------
    ctx = { cfg, treinos: [{id, ...}], corridas: [{id, ...}], hoje } */
@@ -135,4 +149,4 @@ function preverProva(ctx, km) {
     .sort((a, b) => a.seg - b.seg)[0] || null;
 }
 
-if (typeof module !== 'undefined') module.exports = { TIPOS, DIAS, iso, dt, soma, difDias, diaSem, fmtKm, fmtTempo, fmtFaixa, lerKm, lerTempo, mascaraTempo, kmParte, segTreino, partePrincipal, semanaDe, diasSemana, kmPlanejado, kmFeito, semanaLeve, cargaSemana, conferir, conferirMudanca, preverProva, dataCurta, dataMini, dataLonga, intervalo };
+if (typeof module !== 'undefined') module.exports = { TIPOS, SENT, FORCA, DIAS, iso, dt, soma, difDias, diaSem, cap, horas, fmtKm, fmtTempo, fmtRitmo, fmtFaixa, lerKm, lerTempo, mascaraTempo, kmParte, segTreino, partePrincipal, ritmoDe, ajustarPartes, semanaDe, diasSemana, somaKm, kmPlanejado, kmFeito, semanaLeve, cargaSemana, conferir, conferirMudanca, preverProva, dataCurta, dataMini, dataLonga, intervalo };

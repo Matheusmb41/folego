@@ -1,12 +1,9 @@
-/* Telas e ações. Usa regras.js (contas e regras) e dados.js (loja, entrar, gravar, mudar, apagar, imagens). */
+/* Telas e ações. Usa regras.js (contas e regras), dados.js (loja, gravar, mudar, apagar, imagens), ia.js (perguntar ao Claude aqui) e copia.js (baixar uma cópia). */
 {
 const $ = (s, r = document) => r.querySelector(s);
 const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const hoje = () => iso(new Date());
 const est = { aba: 'hoje', dia: hoje(), sem: null, filtro: 'todas' };
 const ABAS = [['hoje', 'Hoje'], ['plano', 'Plano'], ['', 'Registrar'], ['corridas', 'Corridas'], ['evolucao', 'Evolução']];
-const SENT = { facil: 'Fácil', bom: 'Bom', dificil: 'Difícil' };
-const FORCA = { leve: 'leve', media: 'média', forte: 'forte' };
 const PAUSAS = { ferias: 'férias', doenca: 'doença', lesao: 'lesão', dor: 'dor forte' };
 
 const IC = {
@@ -29,13 +26,11 @@ const FALTA = `<span class="tag falta">${ic('espera')}Falta avaliação do Claud
 
 /* ---------- pedaços usados em várias telas ---------- */
 const porData = (a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0;
-const ritmoDe = k => k.km && k.seg ? k.seg / k.km : null;
 const treinoDa = k => k.treinoId && loja.treinos.get(k.treinoId);
 const nomeCorrida = k => treinoDa(k)?.titulo || k.titulo || 'Corrida extra';
 const tipoCorrida = k => treinoDa(k)?.tipo || 'leve';
 const cerca = s => !s ? 'livre' : `cerca de ${s < 5400 ? Math.round(s / 60) + ' min' : horas(s)}`;
-const horas = s => `${Math.floor(s / 3600)}h${doisDig(Math.round(s % 3600 / 60))}`;
-const topo = () => `<div class="topo"><span class="marca">Fôlego</span>${demo ? '<span class="ex">dados de exemplo</span>' : ''}<button class="ic" id="bAjustes" data-a="ajustes" aria-label="Ajustes">${ic('ajustes')}</button></div>`;
+const topo = () => `<div class="topo"><span class="marca">Fôlego</span>${demo ? '<span class="ex">dados inventados</span>' : ''}<button class="ic" id="bAjustes" data-a="ajustes" aria-label="Ajustes">${ic('ajustes')}</button></div>`;
 const pista = (tipo, dentro) => `<section class="pista t-${tipo}"><div class="miolo">${dentro}</div></section>`;
 const cola = h => h.replace(/(\d) (km|min)\b/g, '$1\u00a0$2'); // o número não se separa da unidade no fim da linha
 const mini = (tipo, km) => `<span class="mini t-${tipo}">${km ? `${fmtKm(km)}<small>km</small>` : '?'}</span>`;
@@ -69,17 +64,19 @@ function linhaTreino(t, comDia = true) {
     ${k ? ic('certo') : t.status === 'perdido' ? ic('x') : ic('indo')}</button></li>`;
 }
 
-/* O que está esperando a conversa com o Claude */
+/* O que está esperando o Claude, na conversa ou aqui */
+const porEm = (a, b) => a.em < b.em ? -1 : 1;
+function pendentes(c) {
+  const fechada = c.cfg?.status === 'ativo' ? Math.min(semanaDe(c, c.hoje) - 1, c.cfg.semanas) : 0, ultima = lista('mudancas').filter(m => m.quem === 'claude').map(m => m.em).sort().pop() || '';
+  return {
+    recados: lista('recados').filter(r => r.aberto).sort(porEm), corridas: c.corridas.filter(k => !k.avaliacao).sort(porData),
+    semana: fechada >= 1 && !loja.semanas.has(String(fechada)) ? fechada : 0, minhas: c.cfg ? lista('mudancas').filter(m => m.quem === 'voce' && m.em > ultima).sort(porEm) : [],
+  };
+}
 function pendencias(c) {
-  const p = lista('recados').filter(r => r.aberto).sort((a, b) => a.em < b.em ? -1 : 1).map(r => r.texto);
-  for (const k of c.corridas.filter(k => !k.avaliacao).sort(porData)) p.push(`Corrida de ${dataMini(k.data)}, ${nomeCorrida(k)}${k.km ? `, ${fmtKm(k.km, 2)} km` : ''}: falta avaliação${k.imagem ? ' (tem imagem)' : ''}`);
-  if (!c.cfg) return p;
-  const fechada = Math.min(semanaDe(c, c.hoje) - 1, c.cfg.semanas);
-  if (fechada >= 1 && c.cfg.status === 'ativo' && !loja.semanas.has(String(fechada))) p.push(`Semana ${fechada}: falta a revisão`);
-  const ultima = lista('mudancas').filter(m => m.quem === 'claude').map(m => m.em).sort().pop() || '';
-  const minhas = lista('mudancas').filter(m => m.quem === 'voce' && m.em > ultima).sort((a, b) => a.em < b.em ? -1 : 1);
-  if (minhas.length) p.push(`Mudei o plano no app: ${minhas.map(m => m.texto.replace(/\.$/, '')).join('; ')}`);
-  return p;
+  const p = pendentes(c);
+  return [...p.recados.map(r => r.texto), ...p.corridas.map(k => `Corrida de ${dataMini(k.data)}, ${nomeCorrida(k)}${k.km ? `, ${fmtKm(k.km, 2)} km` : ''}: falta avaliação${k.imagem ? ' (tem imagem)' : ''}`),
+    ...(p.semana ? [`Semana ${p.semana}: falta a revisão`] : []), ...(p.minhas.length ? [`Mudei o plano no app: ${p.minhas.map(m => m.texto.replace(/\.$/, '')).join('; ')}`] : [])];
 }
 const blocoClaude = c => {
   const p = pendencias(c);
@@ -166,6 +163,7 @@ function telaPlano(c) {
       ${rev ? `<section class="bloco"><h2>Revisão do Claude</h2><p class="papel">${e(rev)}</p></section>` : ''}
       <section class="bloco"><div><h2>Regras de segurança</h2><p class="peq">O app confere cada semana. O Claude também não passa destes limites.</p></div>
         <ul class="linhas">${regras.map(r => `<li class="regra ${r.ok ? '' : 'ruim'}">${ic(r.ok ? 'ok' : 'alerta')}<div><h3>${r.nome}${r.ok ? '' : ': fora do limite'}</h3><p class="peq">${e(r.texto)}</p></div></li>`).join('')}</ul></section>
+      ${loja.ia && c.cfg.status === 'ativo' ? '<section class="chama"><div><h2>Quer mudar algo?</h2><p class="peq">Escreva o pedido, e o Claude propõe a mudança aqui.</p></div><button class="bt" data-a="levar">Pedir ao Claude</button></section>' : ''}
       ${mud.length ? `<section class="bloco"><h2>O que mudou no plano</h2><ul class="linhas">${mud.slice(0, 5).map(m => `<li class="regra" style="display:block"><p>${e(m.texto)}</p><p class="peq">${m.quem === 'claude' ? 'Claude' : 'Você'}, ${dataMini(iso(new Date(m.em)))}</p></li>`).join('')}</ul></section>` : ''}</div></div></div>`;
 }
 
@@ -241,37 +239,22 @@ const olhoRitmo = new ResizeObserver(() => desenharRitmo());
 /* ---------- desenhar ---------- */
 const tela = $('#tela'); let ultimo = '';
 function faixa() {
-  if (demo) return '<div class="faixa">Só demonstração: nada fica salvo.</div>';
-  if (!loja.semSinal) return '';
-  const d = new Date(loja.lidoEm), dia = iso(d);
-  return `<div class="faixa" role="alert">Sem contato com o banco de dados. Esta é a cópia de ${dia === hoje() ? 'hoje' : dataMini(dia)}, ${doisDig(d.getHours())}:${doisDig(d.getMinutes())}.</div>`;
-}
-function telaEntrar() {
-  const nova = !!loja.codigo; // veio pelo link que cria ou troca a senha
-  return pista('leve', `<div class="topo"><span class="marca">Fôlego</span></div><div class="cab"><div><h1 tabindex="-1">${nova ? 'Crie a sua senha' : 'Entre para ver seus treinos'}</h1><p>${nova ? 'Só esta conta vai abrir os seus dados.' : 'O plano e as corridas só abrem com a sua conta.'}</p></div></div><div class="raias curtas" aria-hidden="true">${'<span class="raia"></span>'.repeat(7)}</div>`)
-  + `<div class="miolo"><div class="corpo solto"><div class="peitoW"><article class="peito"><header></header><form id="s-form">
-      <div class="campo"><label for="s-email">E-mail</label><input type="email" id="s-email" autocomplete="username" autocapitalize="none" required></div>
-      <div class="campo"><label for="s-senha">${nova ? 'Senha (8 letras ou números, no mínimo)' : 'Senha'}</label><input type="password" id="s-senha" autocomplete="${nova ? 'new-password' : 'current-password'}" ${nova ? 'minlength="8"' : ''} required></div>
-      <p class="erro" id="s-erro" role="alert"></p><button class="bt" type="submit">${nova ? 'Salvar e entrar' : 'Entrar'}</button>
-      ${nova ? '' : '<p class="peq">Esqueceu a senha? Peça ao Claude um link para criar outra.</p>'}</form></article></div></div></div>`;
-}
-const NAO_ENTROU = {
-  invalid_credentials: 'E-mail ou senha não conferem.', codigo: 'Este link já foi usado ou venceu. Peça outro ao Claude.', weak_password: 'Escolha uma senha com 8 letras ou números, no mínimo.',
-  validation_failed: 'Confira o e-mail.', email_address_invalid: 'Confira o e-mail.', over_request_rate_limit: 'Muitas tentativas. Espere alguns minutos.',
-};
-async function tentarEntrar() {
-  const b = $('#s-form button'), rotulo = b.textContent, erro = $('#s-erro'); erro.textContent = ''; b.disabled = true; b.textContent = 'Entrando…';
-  try { await (loja.codigo ? criarAcesso : entrar)($('#s-email').value.trim(), $('#s-senha').value); }
-  catch (x) { erro.textContent = NAO_ENTROU[x?.code] || 'Não deu para entrar. Confira a internet e tente de novo.'; b.disabled = false; b.textContent = rotulo; }
+  const f = demo ? 'Vitrine do app: o plano e as corridas são inventados, e nada fica salvo.'
+    : loja.fechado ? 'A ligação com os seus dados caiu. Feche o app e abra de novo antes de salvar.'
+    : loja.semSinal ? 'Sem contato com o banco de dados. O que aparece aqui pode estar atrasado.' : '';
+  return f && `<div class="faixa" ${demo ? '' : 'role="alert"'}>${f}</div>`;
 }
 function telaSemPlano() {
   return pista('leve', `${topo()}<div class="cab"><div><h1 tabindex="-1">Seu plano começa numa conversa</h1><p>O Claude pergunta, escreve o plano e, com o seu sim, grava tudo aqui.</p></div></div><div class="raias" aria-hidden="true">${'<span class="raia"></span>'.repeat(7)}</div>`)
   + `<div class="miolo"><div class="corpo solto"><div class="peitoW"><article class="peito"><header><h2>O que ele vai perguntar</h2></header><ul class="pontos">${['Qual prova e em que data', 'Em que dias você pode correr', 'Quanto você correu nas últimas semanas', 'Se sente alguma dor'].map((x, i) => `<li><b>${i + 1}</b><span>${x}</span></li>`).join('')}</ul><button class="bt" data-a="levar">Criar meu plano com o Claude</button></article></div></div></div>`;
 }
 function desenhar() {
-  const fora = loja.modo === 'entrar'; $('#abas').hidden = fora;
-  if (!fora && !pronto()) { if (loja.semSinal) $('#espera').textContent = 'Sem contato com o banco de dados. Confira a internet: o app tenta de novo sozinho.'; return pintarAbas(); }
-  const c = contexto(), html = fora ? telaEntrar() : faixa() + cola(loja.config ? { hoje: telaHoje, plano: telaPlano, corridas: telaCorridas, evolucao: telaEvolucao }[est.aba](c) : est.aba === 'corridas' && c.corridas.length ? telaCorridas(c) : telaSemPlano());
+  if (!pronto()) {
+    if (loja.fechado) { $('#tela h1').textContent = 'Não deu para abrir os seus dados'; $('#espera').textContent = 'Eles só abrem dentro do Claude, com a sua conta. Feche o app e abra de novo.'; }
+    else if (loja.semSinal) $('#espera').textContent = 'Está demorando mais que o normal. Confira a internet: o app continua tentando.';
+    return pintarAbas();
+  }
+  const c = contexto(), html = faixa() + cola(loja.config ? { hoje: telaHoje, plano: telaPlano, corridas: telaCorridas, evolucao: telaEvolucao }[est.aba](c) : est.aba === 'corridas' && c.corridas.length ? telaCorridas(c) : telaSemPlano());
   if (html !== ultimo) {
     const foco = document.activeElement && tela.contains(document.activeElement) ? document.activeElement.id : '', y = tela.scrollTop, abertos = [...tela.querySelectorAll('details')].map(d => d.open);
     tela.innerHTML = ultimo = html; tela.querySelectorAll('details').forEach((d, i) => { d.open = !!abertos[i]; }); tela.scrollTop = y;
@@ -281,7 +264,8 @@ function desenhar() {
     if ($('#gRitmo')) { pontosRitmo = c.corridas.filter(k => k.km && k.seg && treinoDa(k)?.tipo === 'leve').sort(porData); desenharRitmo(); olhoRitmo.observe($('#gRitmo')); }
   }
   pintarAbas();
-  if (fora) fechar(); else if (folha.open && viva) pintarFolha(true);
+  if (folha.open && (viva || (naLevar() && !comIA !== !blocoIA()))) pintarFolha(true); // a permissão de perguntar aqui pode chegar com a folha já aberta
+  if (atalho) { const id = atalho[2]; atalho = null; location.replace('#hoje'); fechar(); if (!id) acoes.registrar(); else if (loja.treinos.has(id)) abrir(folhaTreino(id)); } // o endereço volta ao normal, para o mesmo atalho valer outra vez
 }
 function pintarAbas() {
   const h = ABAS.map(([v, t]) => v ? `<button id="a-${v}" data-a="aba" data-v="${v}" ${est.aba === v ? 'aria-current="page"' : ''}>${ic(v)}${t}</button>` : `<button class="mais" id="a-mais" data-a="registrar">${ic('mais')}${t}</button>`).join('');
@@ -300,7 +284,7 @@ function pintarFolha(manter) {
   $('.rola', folha).scrollTop = y; if (!manter && folha.open) $('#folhaTitulo').focus({ preventScroll: true }); f.depois?.();
 }
 function fechar() { pilha = []; viva = false; if (folha.open) folha.close(); }
-folha.addEventListener('close', () => { pilha = []; viva = false; folha.innerHTML = ''; });
+folha.addEventListener('close', () => { ia.parar?.(); pilha = []; viva = false; folha.innerHTML = ''; });
 folha.addEventListener('click', ev => { if (ev.target === folha) fechar(); });
 
 let tAviso;
@@ -342,15 +326,7 @@ function lerEd() { const f = id => $('#' + id, folha), g = f('e-form'); if (!g) 
 function treinoEd() {
   const km = lerKm(ed.km), a = lerTempo(ed.de), b = lerTempo(ed.ate), ritmo = a || b ? [Math.min(a || b, b || a), Math.max(a || b, b || a)] : null, velho = ed.id && loja.treinos.get(ed.id);
   if (!km || !ed.data) return null;
-  let partes = velho && velho.tipo === ed.tipo ? velho.partes.map(p => ({ ...p })) : [];
-  if (partes.length) {
-    const alvo = partes.filter(p => !p.vezes).sort((x, y) => y.km - x.km)[0], dif = km - velho.km, pr = partePrincipal({ partes });
-    if (alvo) alvo.km = Math.round((alvo.km + dif) * 100) / 100;
-    if (ritmo && pr) pr.ritmo = ritmo;
-    if (!alvo || alvo.km < 0.4) partes = [];
-  }
-  if (!partes.length) partes = [{ nome: ed.tipo === 'forte' ? 'No ritmo' : 'Corrida contínua', km, ritmo: ritmo || [420, 460], esforco: ed.tipo === 'forte' ? 3 : 2 }];
-  return { ...(velho || { status: 'planejado', corridaId: null }), data: ed.data, tipo: ed.tipo, titulo: velho && velho.tipo === ed.tipo ? velho.titulo : { leve: 'Corrida leve', forte: 'Treino forte', longo: 'Corrida longa' }[ed.tipo], km, partes, objetivo: ed.obs.trim() };
+  return { ...(velho || { status: 'planejado', corridaId: null }), data: ed.data, tipo: ed.tipo, titulo: velho && velho.tipo === ed.tipo ? velho.titulo : { leve: 'Corrida leve', forte: 'Treino forte', longo: 'Corrida longa' }[ed.tipo], km, partes: ajustarPartes(velho, ed.tipo, km, ritmo), objetivo: ed.obs.trim() };
 }
 function conferirEd() {
   const t = treinoEd(), o = $('#e-regras', folha); if (!o) return;
@@ -368,7 +344,7 @@ const folhaEditar = () => ({ titulo: ed.id ? 'Editar treino' : 'Adicionar treino
 
 /* ---------- registrar corrida ---------- */
 const CHAVE = 'folego-rascunho'; let reg = null, enviando = false, erroFoto = '';
-const guardarReg = () => { try { reg ? localStorage.setItem(CHAVE, JSON.stringify(reg)) : localStorage.removeItem(CHAVE); } catch { /* sem rascunho neste navegador */ } };
+const guardarReg = () => { if (!demo) try { reg ? localStorage.setItem(CHAVE, JSON.stringify(reg)) : localStorage.removeItem(CHAVE); } catch { /* sem rascunho neste navegador */ } };
 const regVazio = () => ({ id: '', treinoId: '', data: hoje(), km: '', tempo: '', sent: '', doeu: '', onde: '', forca: '', nota: '', foto: '' });
 const semCorrida = c => c.treinos.filter(t => t.status !== 'feito' && t.data <= c.hoje && difDias(t.data, c.hoje) <= 14).sort((a, b) => porData(b, a));
 function iniciarReg(id, data) {
@@ -381,7 +357,7 @@ function iniciarReg(id, data) {
 }
 const leitor = rotulo => `<input type="file" id="r-arq" accept="image/png,image/jpeg,image/webp" aria-label="${rotulo}">`;
 const erroDaFoto = () => erroFoto ? `<p class="erro" role="alert" style="margin-top:10px">${e(erroFoto)}</p>` : '';
-const areaFoto = () => enviando ? `<div class="envio" role="status">${ic('foto')}<strong>Enviando a imagem…</strong></div>`
+const areaFoto = () => loja.fotos === null && !reg.foto ? '<p class="papel">Aqui não dá para enviar imagem. Preencha a distância e o tempo.</p>' : enviando ? `<div class="envio" role="status">${ic('foto')}<strong>Enviando a imagem…</strong></div>`
   : reg.foto ? `<div class="foto"><button type="button" class="ver" data-a="ampliarFoto" aria-label="Ver a imagem maior ou menor"><img src="${e(urlFoto(reg.foto))}" alt="Imagem escolhida"></button><div><strong>Imagem enviada</strong><p class="peq">Toque nela e confira se dá para ler os números. O Claude vê esta mesma imagem.</p><div class="lks"><label class="lk">Trocar${leitor('Trocar a imagem')}</label><button type="button" class="lk" data-a="tirarFoto">Tirar</button></div></div></div>${erroDaFoto()}`
   : `<div class="envio">${ic('foto')}<strong>Escolher a imagem do Strava</strong><span class="peq">Com o mapa e as estatísticas</span>${leitor('Escolher a imagem do Strava')}</div>${erroDaFoto()}`;
 const contaRitmo = () => { const km = lerKm(reg.km), s = lerTempo(reg.tempo); return km && s ? `Ritmo: ${fmtRitmo(s / km)} por km.` : reg.foto ? 'Pode deixar em branco: o Claude lê na imagem.' : 'Sem imagem, preencha os dois.'; };
@@ -431,6 +407,7 @@ async function salvarReg() {
 }
 
 /* ---------- corrida ---------- */
+const avaliacao = a => `<p>${e(a.texto)}</p>${a.pontos?.length ? `<ul class="pontos">${a.pontos.map(p => `<li class="${p.ok ? '' : 'at'}">${ic(p.ok ? 'certo' : 'alerta')}<span>${e(p.texto)}</span></li>`).join('')}</ul>` : ''}${a.plano ? `<p><strong>${e(a.plano)}</strong></p>` : ''}`;
 const folhaCorrida = id => () => {
   const k = loja.corridas.get(id); if (!k) return null;
   const t = treinoDa(k), r = ritmoDe(k), foto = urlFoto(k.imagem), a = k.avaliacao, pr = t && partePrincipal(t), m = t ? Math.max(t.km, k.km || 0) : 0;
@@ -439,7 +416,7 @@ const folhaCorrida = id => () => {
     <dl class="nums"><div><dt>Distância</dt><dd>${k.km ? fmtKm(k.km, 2) : '?'}</dd></div><div><dt>Tempo</dt><dd>${k.seg ? fmtTempo(k.seg) : '?'}</dd></div><div><dt>Por km</dt><dd>${r ? fmtRitmo(r) : '?'}</dd></div></dl>
     ${k.km ? '' : '<p>O Claude vai ler estes números na imagem.</p>'}
     ${foto ? `<button class="grande" data-a="ampliar" aria-label="Ver a imagem inteira"><img src="${e(foto)}" alt="Imagem da corrida, com mapa e estatísticas"></button>` : ''}
-    ${a ? `<section class="papel bloco"><h2>Avaliação do Claude</h2><p>${e(a.texto)}</p>${a.pontos?.length ? `<ul class="pontos">${a.pontos.map(p => `<li class="${p.ok ? '' : 'at'}">${ic(p.ok ? 'certo' : 'alerta')}<span>${e(p.texto)}</span></li>`).join('')}</ul>` : ''}${a.plano ? `<p><strong>${e(a.plano)}</strong></p>` : ''}</section>` : ''}
+    ${a ? `<section class="papel bloco"><h2>Avaliação do Claude</h2>${avaliacao(a)}</section>` : ''}
     ${t && k.km ? `<section class="papel bloco"><h2>Planejado e feito</h2><div class="versus t-${t.tipo}"><div class="f pl"><span>Planejado</span><i style="width:${t.km / m * 100}%"></i><b>${fmtKm(t.km)} km</b></div><div class="f"><span>Feito</span><i style="width:${k.km / m * 100}%"></i><b>${fmtKm(k.km, 2)} km</b></div></div>${pr?.ritmo ? `<p class="peq">${pr === t.partes[0] || t.partes.length < 2 ? 'Ritmo pedido' : `Ritmo pedido na parte principal`}: ${fmtFaixa(pr.ritmo)} por km. Sua média na corrida toda: ${r ? fmtRitmo(r) : '?'}.</p>` : ''}</section>` : ''}
     <section class="papel bloco"><h2>Como foi</h2><p>${SENT[k.sentimento] || '–'}. ${k.dor ? `Dor ${FORCA[k.dor.forca] || ''}${k.dor.onde ? `: ${e(k.dor.onde)}` : ''}.` : 'Sem dor.'}</p>${k.nota ? `<p class="peq">${e(k.nota)}</p>` : ''}</section>
     <div class="bts"><button class="bt b2" data-a="editarCorrida" data-id="${e(id)}">Editar</button><button class="bt perigo" data-a="excluirCorrida" data-id="${e(id)}">Excluir</button></div>` };
@@ -481,16 +458,88 @@ const mensagem = () => {
   if (!c.cfg) return `Oi, Claude. Quero criar o plano do meu app de corrida Fôlego. Faça as perguntas, confira com as regras de segurança e só grave no app depois do meu sim.${p.length ? `\n\nPendente:\n${p.map(x => `- ${x}`).join('\n')}` : ''}`;
   return `Oi, Claude. Veja os dados do meu app de corrida Fôlego e cuide do que está pendente. Use o chat da ${chatDaSemana(c)}. Se ele ainda não existir, abra um novo.\n\n${p.length ? `Pendente:\n${p.map(x => `- ${x}`).join('\n')}` : 'Nada está pendente. Só dê uma olhada geral.'}\n\nSe a corrida tiver imagem, leia os números e confirme comigo. Confira tudo com as regras de segurança e só mude o plano depois do meu sim.`;
 };
-const folhaLevar = () => ({ titulo: 'Levar ao Claude', html: `<p>Copie a mensagem e cole no chat do projeto. ${loja.config ? `O Claude leva para o chat da ${chatDaSemana(contexto())}. Cada semana tem o seu, e você não precisa criar nenhum.` : 'O Claude faz as perguntas lá.'}</p><p class="msg" id="msg">${e(mensagem())}</p>
+const folhaLevar = () => ({ titulo: 'Levar ao Claude', html: `${comIA = blocoIA()}<p>Copie a mensagem e cole no chat do projeto. ${loja.config ? `O Claude leva para o chat da ${chatDaSemana(contexto())}. Cada semana tem o seu, e você não precisa criar nenhum.` : 'O Claude faz as perguntas lá.'}</p><p class="msg" id="msg">${e(mensagem())}</p>
     <div class="bts"><button class="bt" data-a="copiar">Copiar mensagem</button>${/^https:\/\/claude\.ai\//.test(loja.config?.conversa || '') ? `<a class="bt b2" href="${e(loja.config.conversa)}" target="_blank" rel="noopener">Abrir o projeto</a>` : ''}</div><p class="peq" id="copiou" role="status"></p>` });
+
+/* ---------- perguntar ao Claude aqui ----------
+   Só onde ele responde dentro do app: no computador e no navegador. No resto, loja.ia é null e vale a mensagem. */
+const SEM_IA = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'];
+const ERRO_IA = {
+  rate_limited: 'Você chegou ao limite de uso do Claude por agora. Tente mais tarde.', session_expired: 'O Claude pede que você entre de novo na conta. Recarregue a página.',
+  image_rejected: 'O Claude não abriu a imagem. Preencha a distância e o tempo na corrida e tente de novo.', refused: 'O Claude não respondeu a este pedido. Mude o texto ou leve pela conversa.',
+};
+const iaVazia = () => ({ conta: '', erro: '', parar: null, r: null, torta: false }); // o que a pessoa escreveu, o que deu errado, como parar, a resposta, e se a última não serviu
+let ia = iaVazia(), comIA = '';
+const paraCa = c => { const p = pendentes(c); return { ...p, recados: p.recados.filter(r => !SO_NO_CHAT.includes(r.tipo)) }; };
+const temPendente = p => p.recados.length + p.corridas.length + p.semana + p.minhas.length > 0;
+const blocoIA = () => {
+  const c = contexto(); if (!loja.ia || c.cfg?.status !== 'ativo') return '';
+  const so = lista('recados').some(r => r.aberto && SO_NO_CHAT.includes(r.tipo));
+  return `<section class="papel bloco">${ia.parar ? '<div role="status"><h2>O Claude está lendo</h2><p class="peq">Ele olha as corridas, o plano e os limites. Pode levar um ou dois minutos.</p></div><button class="bt b2" data-a="pararIA">Parar</button>'
+    : `<div><h2>Resolver aqui</h2><p class="peq">O Claude responde dentro do app e usa o seu limite de uso. Nada é salvo sem o seu sim.${so ? ' O aviso sobre a rotina ou a pausa mexe no plano inteiro e fica para a conversa.' : ''}</p></div>
+    <div class="campo"><label for="i-conta">${temPendente(paraCa(c)) ? 'Quer contar ou pedir algo? (opcional)' : 'O que você quer pedir?'}</label><textarea id="i-conta" maxlength="1000" placeholder="Posso correr na sexta em vez de quinta?">${e(ia.conta)}</textarea></div>
+    ${ia.erro ? `<p class="erro" role="alert">${e(ia.erro)}</p>` : ''}<button class="bt" data-a="perguntar">Perguntar ao Claude</button>`}</section><h2>Ou pela conversa</h2>`;
+};
+const naLevar = () => folha.open && pilha[pilha.length - 1] === folhaLevar;
+async function perguntar(recusa = []) {
+  const c = contexto(), p = paraCa(c), conta = ia.conta.trim(), vez = new AbortController();
+  ia.erro = !conta && !temPendente(p) ? 'Escreva o que você quer pedir.' : ''; if (ia.erro) return pintarFolha(true);
+  ia.parar = () => vez.abort(); pintarFolha(true); $('[data-a=pararIA]', folha)?.focus();
+  try {
+    const max = (await loja.ia.limits().catch(() => null))?.images?.maxCount || 0, comNumeros = k => k.km && k.seg ? 1 : 0;
+    const vistas = (await Promise.all(p.corridas.filter(k => k.imagem).sort((a, b) => comNumeros(a) - comNumeros(b)).slice(0, max).map(async k => ({ id: k.id, foto: await baixarFoto(k.imagem).catch(() => null) })))).filter(x => x.foto);
+    const revisoes = lista('semanas').sort((a, b) => b.id - a.id).slice(0, 2), pedido = pedidoIA(c, p, { revisoes, conta, imagens: vistas.map(x => x.id), recusa, torta: ia.torta });
+    const r = lerIA(c, p, await loja.ia.json(pedido, { signal: vez.signal, ...(vistas.length && { images: vistas.map(x => x.foto) }) }));
+    if (vez.signal.aborted) return;
+    ia.torta = !(r.fala || r.corridas.length || r.mudancas.length || r.revisao); if (ia.torta) throw new Error('A resposta veio vazia ou fora do formato.');
+    ia.r = { ...r, p, nota: novoId('m') };
+    abrir(folhaResposta);
+  } catch (er) {
+    if (vez.signal.aborted) return;
+    if (SEM_IA.includes(er?.code)) { loja.ia = null; avisar('Aqui o Claude não pode responder. Copie a mensagem.'); } else ia.erro = ERRO_IA[er?.code] || 'O Claude não respondeu. Tente de novo ou copie a mensagem.';
+  } finally { ia.parar = null; if (naLevar()) pintarFolha(true); }
+}
+const comoFica = t => `${dataMini(t.data)}, ${fmtKm(t.km, 2)} km${partePrincipal(t)?.ritmo ? `, ${fmtFaixa(partePrincipal(t).ritmo)} por km` : ''}`;
+const folhaResposta = () => {
+  const { fala, corridas, faltou, mudancas, falhas, revisao, p } = ia.r, resto = corridas.length || revisao, muda = mudancas.length > 0, bt = (a, t, b2) => `<button class="bt ${b2 ? 'b2' : ''}" data-a="${a}">${t}</button>`;
+  return { titulo: 'Resposta do Claude', html: `${fala ? `<p>${e(fala)}</p>` : ''}
+    ${corridas.map(k => `<section class="papel bloco"><div><h2>${e(nomeCorrida(k))}</h2><p class="peq">${dataMini(k.data)}: ${fmtKm(k.km, 2)} km em ${fmtTempo(k.seg)}, ${fmtRitmo(ritmoDe(k))} por km${k.lida ? '. O Claude leu na imagem: confira antes de salvar' : ''}.</p></div>${avaliacao(k.avaliacao)}</section>`).join('')}
+    ${faltou.map(k => `<p>A corrida de ${dataMini(k.data)} continua sem avaliação. ${k.km && k.seg ? 'Pergunte de novo ou leve pela conversa.' : 'Abra a corrida, toque em Editar e preencha a distância e o tempo.'}</p>`).join('')}
+    ${muda ? `<section class="papel bloco"><h2>Mudança no plano</h2><ul class="pilha">${mudancas.map(({ antes, depois }) => `<li><h3>${e(antes.titulo)}</h3><p class="peq">Agora: ${comoFica(antes)}</p><p>${depois ? `Fica: ${comoFica(depois)}` : 'Sai do plano'}</p></li>`).join('')}</ul></section>
+      <ul class="linhas">${falhas.length ? falhas.map(x => `<li class="regra ruim">${ic('alerta')}<div><h3>${x.nome}: fora do limite</h3><p class="peq">${e(x.texto)}</p></div></li>`).join('') : `<li class="regra">${ic('ok')}<div><h3>Dentro das regras de segurança</h3></div></li>`}</ul>` : ''}
+    ${revisao ? `<section class="papel bloco"><h2>Revisão da semana ${p.semana}</h2><p>${e(revisao)}</p></section>` : ''}
+    <p class="erro" id="i-erro" role="alert"></p>
+    <div class="bts">${muda && falhas.length ? bt('outraIA', 'Pedir outra proposta') + (resto ? bt('salvarSemPlano', 'Salvar sem mudar o plano', 1) : '')
+      : muda ? bt('salvarComPlano', 'Sim, mudar o plano') + (resto ? bt('salvarSemPlano', 'Salvar sem mudar o plano', 1) : '') : resto ? bt('salvarSemPlano', 'Salvar') : temPendente(p) ? bt('salvarSemPlano', 'Combinado') : ''}${
+      muda || resto ? bt('fechar', 'Não salvar', 1) : temPendente(p) ? bt('fechar', 'Deixar pendente', 1) : bt('fechar', 'Entendi')}</div>` };
+};
+/* Os passos ficam em ia.r: se a internet cair no meio, tentar de novo continua de onde parou. */
+async function salvarResposta(comPlano, b) {
+  const { corridas, mudancas, resumo, revisao, p, nota } = ia.r, em = new Date().toISOString(), igual = (a, b, campos) => a && campos.every(x => (a[x] ?? null) === (b[x] ?? null));
+  if (!ia.r.passos) {
+    if (corridas.some(k => !igual(loja.corridas.get(k.id), p.corridas.find(x => x.id === k.id), ['data', 'km', 'seg', 'treinoId', 'avaliacao'])) || mudancas.some(m => !igual(loja.treinos.get(m.antes.id), m.antes, ['data', 'km', 'status'])))
+      { $('#i-erro', folha).textContent = 'Os dados mudaram enquanto o Claude respondia. Feche e pergunte de novo.'; return; }
+    const mexer = comPlano ? mudancas : [], texto = mexer.length ? resumo || mexer.map(m => `${m.antes.titulo} de ${dataMini(m.antes.data)}: ${m.depois ? comoFica(m.depois) : 'saiu do plano'}.`).join(' ') : p.minhas.length ? 'Conferi as mudanças que você fez. O plano segue assim.' : '';
+    ia.r.passos = [
+      ...mexer.map(({ antes: { id }, depois }) => () => { if (!depois) return apagar('treinos', id); const { id: _, ...t } = depois; return gravar('treinos', id, t); }),
+      ...(texto ? [() => gravar('mudancas', nota, { em, quem: 'claude', texto })] : []),
+      ...corridas.map(k => () => mudar('corridas', k.id, { km: k.km, seg: k.seg, avaliacao: k.avaliacao })),
+      ...(revisao ? [() => gravar('semanas', String(p.semana), { revisao, em })] : []),
+      ...(comPlano || !mudancas.length ? p.recados.map(r => () => mudar('recados', r.id, { aberto: false })) : []), // sem a mudança, o aviso continua aberto
+    ];
+  }
+  const bs = [...folha.querySelectorAll('.bts .bt')]; bs.forEach(x => { x.disabled = true; });
+  if (await tentarSalvar(async () => { while (ia.r.passos.length) { await ia.r.passos[0](); ia.r.passos.shift(); } }, comPlano ? 'Salvo. O plano já mudou.' : 'Salvo.')) { ia = iaVazia(); return fechar(); }
+  b.disabled = false; $('#i-erro', folha).textContent = 'Não deu para salvar tudo. Tente de novo: o app continua de onde parou.';
+}
 
 /* ---------- o que está guardado ---------- */
 const comImagem = () => lista('corridas').filter(k => k.imagem).sort((a, b) => porData(b, a));
 const folhaImagens = () => { const ks = comImagem(); return { titulo: 'Imagens guardadas', viva: true, html: ks.length ? `<p class="peq">Cada imagem fica junto da corrida dela. Toque para abrir.</p><ul class="galeria">${ks.map(k => `<li><button data-a="corrida" data-id="${e(k.id)}">${urlFoto(k.imagem) ? `<img src="${e(urlFoto(k.imagem))}" alt="" loading="lazy">` : '<i></i>'}<strong>${dataMini(k.data)}</strong><span class="peq">${k.km ? `${fmtKm(k.km, 2)} km` : 'Falta ler'}</span></button></li>`).join('')}</ul>` : '<p>Nenhuma imagem ainda. Elas aparecem aqui quando você registra uma corrida com a imagem do Strava.</p>' }; };
 const blocoBanco = () => {
   const n = [[loja.corridas.size, 'corrida', 'corridas', 'irAba', 'corridas'], [comImagem().length, 'imagem do Strava', 'imagens do Strava', 'imagens'], [loja.treinos.size, 'treino do plano', 'treinos do plano', 'irAba', 'plano'], [lista('recados').filter(r => r.aberto).length, 'aviso esperando o Claude', 'avisos esperando o Claude', 'levar']];
-  return `<section class="bloco"><div><h2>Banco de dados</h2><p class="peq">Tudo o que você salva fica aqui e aparece em qualquer aparelho onde você entrar. O Claude lê estes mesmos dados.</p></div>
-      <ul class="linhas">${n.filter(x => x[0] || x[3] !== 'levar').map(([q, um, varios, a, v]) => `<li><button class="linha dado" data-a="${a}" data-v="${v || ''}"><b>${q}</b><span>${q === 1 ? um : varios}</span>${ic('indo')}</button></li>`).join('')}</ul></section>`;
+  return `<section class="bloco"><div><h2>Banco de dados</h2><p class="peq">Tudo o que você salva fica aqui e aparece em qualquer aparelho com a sua conta do Claude. O Claude lê estes mesmos dados.</p></div>
+      <ul class="linhas">${n.filter(x => x[0] || x[3] !== 'levar').map(([q, um, varios, a, v]) => `<li><button class="linha dado" data-a="${a}" data-v="${v || ''}"><b>${q}</b><span>${q === 1 ? um : varios}</span>${ic('indo')}</button></li>`).join('')}</ul>${loja.descargas ? '<button class="bt b2" data-a="baixarCopia">Baixar uma cópia</button>' : ''}</section>`;
 };
 
 /* ---------- ajustes ---------- */
@@ -502,10 +551,7 @@ const folhaAjustes = () => {
       <div class="opcoes dias">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label><input type="checkbox" name="livre" value="${d}" ${livres.includes(d) ? 'checked' : ''} aria-label="${DIAS[d]}"><span>${DIAS3[d]}</span></label>`).join('')}</div>
       <button class="bt" id="bLivres" data-a="salvarLivres" disabled>Salvar e avisar o Claude</button></section>
     ${g.status === 'ativo' ? `<section class="bloco"><div><h2>Pausar o plano</h2><p class="peq">Para férias, doença ou lesão.</p></div><button class="bt b2" data-a="abrirPausa">Pausar</button></section>` : ''}` : ''}
-    ${demo ? '' : `${blocoBanco()}
-    <section class="bloco"><div><h2>Sua conta</h2><p class="peq">${loja.email ? `Você entrou com ${e(loja.email)}. ` : ''}Só esta conta abre os seus dados.</p></div>
-      ${navigator.standalone === false ? '<p>Para abrir como um app: no Safari, toque em Compartilhar e depois em Adicionar à Tela de Início.</p>' : ''}
-      <button class="bt b2" data-a="sair">Sair deste aparelho</button></section>`}` };
+    ${demo ? '' : blocoBanco()}` };
 };
 
 /* ---------- ações ---------- */
@@ -518,7 +564,7 @@ const acoes = {
   treino: b => abrir(folhaTreino(b.dataset.id)),
   corrida: b => abrir(folhaCorrida(b.dataset.id), pilha.length > 0 && !viva),
   ajustes: () => { livres = [...(loja.config?.diasLivres || [])]; abrir(folhaAjustes); },
-  fechar, voltarFolha: () => { pilha.pop(); pintarFolha(); },
+  fechar, voltarFolha: () => { ia.parar?.(); pilha.pop(); pintarFolha(); },
   ampliar: b => b.classList.toggle('aberta'),
   estouBem: () => tentarSalvar(async () => { await gravar('dias', hoje(), { bem: true, motivo: null, dor: null, nota: null, em: new Date().toISOString() }); for (const r of lista('recados')) if (r.tipo === 'nao-bem' && r.aberto && r.data === hoje()) await mudar('recados', r.id, { tipo: 'melhorou', texto: `${r.texto}. Depois marquei que já estou bem` }); }),
   naoBem: b => { mal = { id: b.dataset.id, motivo: '', onde: '', forca: '', nota: '' }; abrir(folhaMal); },
@@ -548,11 +594,21 @@ const acoes = {
   irAba: b => { fechar(); acoes.aba(b); },
   copiar: async () => { const m = $('#copiou', folha); try { await navigator.clipboard.writeText(mensagem()); m.textContent = 'Copiada. Agora cole no chat do projeto.'; } catch { const s = getSelection(), r = document.createRange(); r.selectNodeContents($('#msg', folha)); s.removeAllRanges(); s.addRange(r); m.textContent = 'A mensagem está selecionada. Toque nela e escolha Copiar.'; } },
   abrirPausa: () => abrir(folhaPausa),
-  pausar: b => { const v = b.dataset.v; fechar(); est.aba = 'hoje'; est.dia = hoje(); tentarSalvar(async () => { await mudarConfig({ status: 'parado', pausa: { motivo: v, desde: hoje() } }); await recado('pausa', `Pausei o plano em ${dataMini(hoje())}: ${PAUSAS[v]}`); }); desenhar(); },
+  pausar: b => { const v = b.dataset.v; fechar(); est.aba = 'hoje'; est.dia = hoje(); tentarSalvar(async () => { await mudarConfig({ status: 'parado', pausa: { motivo: v, desde: hoje(), onde: '' } }); await recado('pausa', `Pausei o plano em ${dataMini(hoje())}: ${PAUSAS[v]}`); }); desenhar(); },
   voltar: () => tentarSalvar(async () => { await mudarConfig({ status: 'voltando' }); await recado('volta', `Já posso voltar a correr desde ${dataMini(hoje())}. O plano estava parado por ${PAUSAS[loja.config.pausa?.motivo] || 'pausa'}`); }),
   despausar: () => tentarSalvar(async () => { await mudarConfig({ status: 'ativo', pausa: null }); for (const r of lista('recados')) if (['pausa', 'volta', 'dor'].includes(r.tipo) && r.aberto) await apagar('recados', r.id); if (loja.dias.get(hoje())?.dor?.forca === 'forte') await apagar('dias', hoje()); }, 'O plano voltou.'),
   salvarLivres: () => { const d = [...livres].sort((a, b) => (a || 7) - (b || 7)); fechar(); tentarSalvar(async () => { await mudarConfig({ diasLivres: d }); await recado('rotina', `Minha rotina mudou. Agora posso correr em: ${d.map(x => DIAS[x]).join(', ')}`); }, 'Salvo. O Claude propõe a nova semana na conversa.'); },
-  sair: async () => { try { await sair(); reg = null; guardarReg(); } catch { avisar('Não deu para sair. Confira a internet e tente de novo.'); } },
+  perguntar: () => perguntar(), pararIA: () => ia.parar?.(), outraIA: () => { const { falhas } = ia.r; acoes.voltarFolha(); perguntar(falhas); },
+  salvarComPlano: b => salvarResposta(true, b), salvarSemPlano: b => salvarResposta(false, b),
+  baixarCopia: async b => {
+    b.disabled = true; b.textContent = 'Preparando…';
+    const emTexto = f => new Promise((ok, nao) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = nao; l.readAsDataURL(f); });
+    try {
+      const imagens = Object.fromEntries(await Promise.all(comImagem().map(async k => [k.imagem, await emTexto(await baixarFoto(k.imagem))]))), d = { config: loja.config, ...Object.fromEntries(COLECOES.map(x => [x, lista(x)])) };
+      await loja.descargas.save({ filename: `folego-${hoje()}.html`, data: new Blob([paginaCopia(d, imagens, hoje())], { type: 'text/html' }) });
+    } catch (er) { if (er?.code !== 'declined') avisar(er?.code === 'host_unavailable' ? 'Este aplicativo não salva arquivos. Baixe pelo computador.' : 'Não deu para baixar a cópia. Tente de novo.'); }
+    if (b.isConnected) { b.disabled = false; b.textContent = 'Baixar uma cópia'; }
+  },
 };
 document.addEventListener('click', ev => {
   const d = ev.target.closest('[data-dica]'); if (d) mostrarDica(d); else esconderDica();
@@ -560,7 +616,6 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('submit', async ev => {
   ev.preventDefault();
-  if (ev.target.id === 's-form') return tentarEntrar();
   if (ev.target.id === 'r-form') return salvarReg();
   if (ev.target.id === 'm-form') return salvarMal();
   if (ev.target.id !== 'e-form') return;
@@ -580,6 +635,7 @@ folha.addEventListener('input', ev => {
     lerReg(); $('#r-conta', folha).textContent = contaRitmo(); $('#r-dor', folha).hidden = reg.doeu !== 'sim'; $('#r-erro', folha).textContent = '';
     if (x.id === 'r-treino' && reg.treinoId) { const t = loja.treinos.get(reg.treinoId); if (t && t.data <= hoje()) { $('#r-data', folha).value = reg.data = t.data; guardarReg(); } }
   } else if (x.closest('#m-form')) { mal.motivo = x.form.elements.motivo?.value ?? mal.motivo; $('#m-dor', folha).hidden = mal.motivo !== 'dor'; $('#m-erro', folha).textContent = ''; }
+  else if (x.id === 'i-conta') ia.conta = x.value;
   else if (x.name === 'livre') { livres = [...folha.querySelectorAll('[name=livre]:checked')].map(i => +i.value); const o = loja.config.diasLivres; $('#bLivres', folha).disabled = !livres.length || (livres.length === o.length && livres.every(d => o.includes(d))); }
 });
 folha.addEventListener('change', async ev => {
@@ -601,13 +657,17 @@ const esconderDica = () => { dica.hidden = true; };
 for (const t of ['pointerover', 'focusin']) document.addEventListener(t, ev => { const d = ev.target.closest?.('[data-dica]'); if (d) mostrarDica(d); else if (t === 'pointerover' && ev.pointerType === 'mouse') esconderDica(); });
 document.addEventListener('focusout', esconderDica); tela.addEventListener('scroll', esconderDica, { passive: true });
 
-/* ---------- começar ---------- */
-const lerCodigo = () => /^#codigo=(\w+)$/.exec(location.hash)?.[1] || '';
+/* ---------- começar ----------
+   O endereço pode terminar no nome de uma aba. Os atalhos do widget também usam #registrar e #treino-ID, que abrem por cima de Hoje. */
 const lerHash = () => { const h = location.hash.slice(1); return ABAS.some(a => a[0] && a[0] === h) ? h : 'hoje'; };
-addEventListener('hashchange', () => { if (lerCodigo()) return location.reload(); if (lerHash() !== est.aba) { irPara(lerHash()); $('h1', tela)?.focus({ preventScroll: true }); } });
+const lerAtalho = () => /^#(registrar|treino-(.+))$/.exec(location.hash);
+let atalho = lerAtalho();
+addEventListener('hashchange', () => {
+  if (lerAtalho()) { atalho = lerAtalho(); if (pronto()) desenhar(); }
+  else if (lerHash() !== est.aba) { irPara(lerHash()); $('h1', tela)?.focus({ preventScroll: true }); }
+});
 let diaAberto = hoje();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && hoje() !== diaAberto) { if (est.dia === diaAberto) est.dia = hoje(); diaAberto = hoje(); desenhar(); } });
-try { reg = JSON.parse(localStorage.getItem(CHAVE)) || null; if (reg?.foto?.startsWith('blob:')) reg.foto = ''; } catch { reg = null; }
-est.aba = lerHash(); pintarAbas(); abrirDados(desenhar, lerCodigo());
-if (!demo) navigator.serviceWorker?.register('sw.js').catch(() => {}); // para abrir sem sinal
+if (!demo) try { reg = JSON.parse(localStorage.getItem(CHAVE)) || null; if (reg?.foto?.startsWith('blob:')) reg.foto = ''; } catch { reg = null; }
+est.aba = lerHash(); pintarAbas(); abrirDados(desenhar);
 }
