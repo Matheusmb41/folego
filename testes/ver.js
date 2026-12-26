@@ -21,7 +21,7 @@ async function abrir({ w = 390, h = 720, tema = 'light', data = '2026-12-26T12:1
   navegador ||= chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' });
   const ctx = await (await navegador).newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, colorScheme: tema, hasTouch: w < 700, isMobile: w < 700, locale: 'pt-BR', timezoneId: 'Europe/Lisbon' });
   const p = await ctx.newPage(), erros = [], fora = [], endereco = vitrine && process.env.SITE || `http://127.0.0.1:${srv.address().port}/`, imagens = new Map([[FOTO, fs.readFileSync(path.join(raiz, 'exemplo/corrida.jpg'))]]);
-  p.on('pageerror', e => erros.push(String(e.stack).slice(0, 400))); p.on('console', m => m.type() === 'error' && erros.push(m.text().slice(0, 300)));
+  p.on('pageerror', e => erros.push(String(e.stack).slice(0, 400))); p.on('console', m => { const u = m.location().url; if (m.type() === 'error' && !u.endsWith('/favicon.ico')) erros.push(`${m.text().slice(0, 300)} ${u}`); }); // o navegador pede o favicon.ico da raiz quando o teste abre um arquivo solto
   p.on('request', q => { if (!q.url().startsWith(endereco) && !/^(data|blob):/.test(q.url())) fora.push(q.url()); });
   if (antes) await antes(p, endereco);
   if (!vitrine) {
