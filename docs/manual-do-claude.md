@@ -16,7 +16,7 @@ Este repositório é público. Nome, e-mail, corridas, imagens, links de convers
 
 ## Ler e gravar
 
-Use o conector do Supabase, projeto `cbuwfcioyevpgajpiitw`, com `execute_sql`. Grave tudo de um assunto numa chamada só, entre `begin;` e `commit;`. O conector pede a confirmação da pessoa para SQL que considera destrutivo, e no iPhone essa pergunta pode não aparecer. Prefira `insert` e `update … where`; para tirar um treino, peça a ela que toque em "Tirar do plano" no app.
+Use o conector do Supabase, projeto `cbuwfcioyevpgajpiitw`, com `execute_sql`. Grave tudo de um assunto numa chamada só, entre `begin;` e `commit;`. O conector pede a confirmação da pessoa para SQL que considera destrutivo, e no iPhone essa pergunta pode não aparecer. Prefira `insert` e `update … where`; para tirar um treino, peça a ela que toque em "Tirar este treino do plano" no app.
 
 Datas em `date`, tempos e ritmos em segundos, distâncias em km.
 
