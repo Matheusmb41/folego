@@ -11,7 +11,7 @@ rodar([
     await clicar(p, '#a-mais'); await p.setInputFiles('#r-arq', path.join(__dirname, 'figurinhas', 'branca.png')); await p.waitForSelector('.foto img'); await p.fill('#r-km', '7'); await p.fill('#r-tempo', '5000'); await marcar(p, 'sent', 'bom'); await marcar(p, 'doeu', 'nao'); await clicar(p, '#r-form button[type=submit]');
     assert.match(await folha(p), /Corrida salva/); assert.doesNotMatch(await folha(p), /banco de dados/); assert.equal(await dados(p, () => loja.treinos.get('s04-longo').status), 'feito'); assert.deepEqual(await p.evaluate(() => Object.keys(localStorage)), []);
     await p.reload(); await p.waitForTimeout(500); assert.equal(await dados(p, () => loja.treinos.get('s04-longo').status), 'planejado');
-    await clicar(p, '#bAjustes'); assert.doesNotMatch(await folha(p), /Banco de dados|Sair|senha/); await clicar(p, '#folha [data-a=fechar]'); await clicar(p, '#a-corridas'); await clicar(p, '.chama [data-a=levar]'); assert.doesNotMatch(await folha(p), /Resolver aqui|Abrir o projeto/);
+    await clicar(p, '#bAjustes'); assert.doesNotMatch(await folha(p), /Banco de dados|Sair|senha/); await clicar(p, '#folha [data-a=fechar]'); await clicar(p, '#a-corridas'); await clicar(p, '.chama [data-a=levar]'); assert.doesNotMatch(await folha(p), /Observações|Abrir o projeto/);
   }],
   ['limpa o que sobrou da versão com login, e só isso', { vitrine: true, antes: async (p, endereco) => {
     await p.goto(endereco + 'estilo.css'); await p.evaluate(async () => { for (const k of ['folego-copia', 'folego-login', 'folego-rascunho', 'de-outro-site']) localStorage.setItem(k, '{}'); await (await caches.open('folego')).put('/x', new Response('x')); await caches.open('de-outro-site'); });

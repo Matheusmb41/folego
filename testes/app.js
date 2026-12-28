@@ -81,11 +81,11 @@ rodar([
 
   /* ---------- perguntar ao Claude aqui ---------- */
   ['sem o Claude nesta tela, como no iPhone: só a mensagem', { sem: ['sample', 'downloads'] }, async p => {
-    await clicar(p, '#a-corridas'); await clicar(p, '.chama [data-a=levar]'); assert.doesNotMatch(await folha(p), /Resolver aqui/); assert.match(await folha(p), /Copiar mensagem/); await clicar(p, '#folha [data-a=fechar]');
+    await clicar(p, '#a-corridas'); await clicar(p, '.chama [data-a=levar]'); assert.doesNotMatch(await folha(p), /Observações/); assert.match(await folha(p), /Copiar mensagem/); await clicar(p, '#folha [data-a=fechar]');
     await clicar(p, '#a-plano'); assert.doesNotMatch(await texto(p), /Pedir ao Claude/); await clicar(p, '#bAjustes'); assert.doesNotMatch(await folha(p), /Baixar uma cópia/);
   }],
   ['avaliar aqui: lê a imagem, mostra e só salva com o sim', { docs: { ...exemplo(), 'corridas/c-1224': { ...exemplo()['corridas/c-1224'], km: null, seg: null } } }, async (p, { banco, foto, sobra }) => {
-    await clicar(p, '#a-corridas'); await clicar(p, '.chama [data-a=levar]'); assert.match(await folha(p), /Resolver aqui.*Ou pela conversa/); await foto('ia-perguntar');
+    await clicar(p, '#a-corridas'); await clicar(p, '.chama [data-a=levar]'); assert.match(await folha(p), /^(Fechar )?Avaliação .*Observações \(opcional\).*Ou pela conversa/); assert.doesNotMatch(await folha(p), /limite de uso/); await foto('ia-perguntar');
     await perguntar(p, { fala: 'Boa corrida, <b>parabéns</b>.', corridas: [{ id: 'c-1224', km: 4.1, tempo: '28:05', texto: 'Ritmo firme.', pontos: [{ ok: true, texto: 'Distância certa' }, { ok: false, texto: 'Começo rápido' }], plano: 'O plano segue igual.' }, { id: 'c-1217', texto: 'Intrusa' }], mudancas: [], resumo: '', revisao: 'Não pedi' });
     const [q] = await pedidos(p); assert.equal(q.imagens.length, 1); assert.match(q.texto, /Avaliar a corrida c-1224/); assert.match(q.texto, /Hoje é 2026-12-26 \(sábado\)/);
     const t = await folha(p); assert.match(t, /<b>parabéns<\/b>/, 'o texto do Claude não vira página'); assert.match(t, /4,1 km em 28:05, 6:51 por km\. O Claude leu na imagem/); assert.doesNotMatch(t, /Intrusa|Não pedi/); assert.equal(await sobra(), 0); await foto('ia-resposta');
@@ -121,7 +121,7 @@ rodar([
     await clicar(p, '#a-plano'); await clicar(p, '.chama [data-a=levar]'); await p.fill('#i-conta', 'Oi'); await clicar(p, '[data-a=perguntar]'); assert.match(await folha(p), /O Claude está lendo/); await clicar(p, '[data-a=pararIA]'); assert.equal(await p.inputValue('#i-conta'), 'Oi'); assert.equal(await p.locator('.erro').count() ? await texto(p, '#folha .erro') : '', '');
     await perguntar(p, { code: 'rate_limited' }); assert.match(await folha(p), /chegou ao limite de uso/); await perguntar(p, { code: 'invalid_json' }); assert.match(await folha(p), /O Claude não respondeu\. Tente de novo/); await perguntar(p, { fala: 7, mudancas: 'x', corridas: {} }); assert.match(await folha(p), /O Claude não respondeu\. Tente de novo/, 'resposta fora do formato'); assert.equal(await p.locator('[data-a=salvarSemPlano]').count(), 0);
     await perguntar(p, { fala: 'Agora sim.' }); assert.match((await pedidos(p)).pop().texto, /fora do formato/); assert.match(await folha(p), /Agora sim\./); await clicar(p, '#folha [data-a=voltarFolha]');
-    await perguntar(p, { code: 'not_granted' }); assert.doesNotMatch(await folha(p), /Resolver aqui/); assert.match(await folha(p), /Copiar mensagem/);
+    await perguntar(p, { code: 'not_granted' }); assert.doesNotMatch(await folha(p), /Observações/); assert.match(await folha(p), /Copiar mensagem/);
   }],
   ['internet cai no meio de salvar: tentar de novo termina o que faltou', {}, async (p, { banco }) => {
     await clicar(p, '#a-plano'); await clicar(p, '.chama [data-a=levar]'); await perguntar(p, { fala: 'Pode.', corridas: [{ id: 'c-1224', texto: 'Boa.', pontos: [], plano: '' }], mudancas: [{ id: 's05-leve', dia: '2026-12-30', km: 5 }], resumo: 'Foi para quarta.' }, 'Quarta?');

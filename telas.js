@@ -81,7 +81,7 @@ function pendencias(c) {
 const blocoClaude = c => {
   const p = pendencias(c);
   return !p.length ? '' : `<section class="chama"><h2>Para o Claude</h2><ul>${p.slice(0, 3).map(x => `<li>${e(x)}</li>`).join('')}${p.length > 3 ? `<li>E mais ${p.length - 3}</li>` : ''}</ul>
-    <button class="bt" id="bLevar" data-a="levar">Levar ao Claude</button></section>`;
+    <button class="bt" id="bLevar" data-a="levar">Pedir avaliação</button></section>`;
 };
 
 /* ---------- Hoje ---------- */
@@ -94,14 +94,14 @@ function peito(t, c) {
   const ver = `<button class="bt b2" data-a="treino" data-id="${id}">Ver treino</button>`;
   let acao;
   if (k) acao = `${k.avaliacao ? `<p>${e(k.avaliacao.texto)}</p>` : `<div>${FALTA}</div>`}
-      <div class="bts">${k.avaliacao ? '' : '<button class="bt" data-a="levar">Levar ao Claude</button>'}<button class="bt b2" data-a="corrida" data-id="${e(k.id || t.corridaId)}">Ver corrida</button></div>`;
+      <div class="bts">${k.avaliacao ? '' : '<button class="bt" data-a="levar">Pedir avaliação</button>'}<button class="bt b2" data-a="corrida" data-id="${e(k.id || t.corridaId)}">Ver corrida</button></div>`;
   else if (t.status === 'perdido') acao = `<p><strong>Treino perdido${t.motivo ? ': ' + e(t.motivo.toLowerCase()) : ''}.</strong> O Claude leva isso em conta na próxima proposta.</p><div class="bts">${ver}<button class="bt b2" data-a="desperder" data-id="${id}">Eu fiz, sim</button></div>`;
   else if (quando === 'antes') acao = `<h3>Você fez este treino?</h3><div class="bts"><button class="bt" data-a="registrar" data-id="${id}">Registrar</button><button class="bt b2" data-a="perdi" data-id="${id}">Não fiz</button></div>`;
   else if (quando === 'depois') acao = `<div class="bts">${ver}<button class="bt b2" data-a="mover" data-id="${id}">Mudar de dia</button></div>`;
   else if (!dia) acao = `<h3>Você está bem para ${t.tipo === 'prova' ? 'a prova' : 'treinar'}?</h3><div class="bts"><button class="bt" data-a="estouBem">Sim, estou bem</button><button class="bt b2" data-a="naoBem" data-id="${id}">Não estou bem</button></div>
       <div class="bts"><button class="lk" data-a="treino" data-id="${id}">Ver treino completo</button><button class="lk" data-a="mover" data-id="${id}">Mudar de dia</button></div>`;
   else if (dia.bem) acao = `<p><strong>Bom treino!</strong> Grave a corrida no Strava e depois envie a imagem aqui.</p><div class="bts"><button class="bt" data-a="registrar" data-id="${id}">Registrar</button>${ver}</div>`;
-  else acao = `<p><strong>Treino em espera.</strong> Conte ao Claude, e ele propõe um ajuste para você aprovar.</p><div class="bts"><button class="bt" data-a="levar">Levar ao Claude</button><button class="bt b2" data-a="estouBem">Já estou bem</button></div>`;
+  else acao = `<p><strong>Treino em espera.</strong> Conte ao Claude, e ele propõe um ajuste para você aprovar.</p><div class="bts"><button class="bt" data-a="levar">Pedir ajuste</button><button class="bt b2" data-a="estouBem">Já estou bem</button></div>`;
   return `<div class="peitoW"><article class="peito t-${t.tipo}">
     <header><h2>${e(t.titulo)}</h2></header>
     <div class="linhaNum"><p class="num ${fmtKm(km).length > 3 ? 'med' : ''}">${num}</p><dl>${dl.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl></div>
@@ -134,7 +134,7 @@ function telaPausa(c) {
   return pista('folga', `${topo()}<div class="cab"><div><h1 tabindex="-1">Plano parado</h1><p>Desde ${p.desde ? dataLonga(p.desde) : 'hoje'}, por ${PAUSAS[p.motivo] || 'pausa'}</p></div></div>${raiasDias(c, dias, true)}`)
   + `<div class="miolo"><div class="corpo solto duas"><div class="peitoW"><article class="peito t-folga"><header></header><p class="descanso"><b>${volta ? 'Quase de volta' : 'Pode descansar'}</b></p>
       <p>${volta ? 'Falta o Claude propor uma volta aos poucos. Você aprova, e os treinos reaparecem aqui.' : p.motivo === 'dor' ? 'Só volte a correr depois da avaliação de um médico.' : 'Sem treinos e sem cobrança até você dizer que pode voltar.'}</p>
-      <div class="bts">${volta ? '<button class="bt" data-a="levar">Levar ao Claude</button>' : '<button class="bt" data-a="voltar">Já posso voltar</button>'}</div>
+      <div class="bts">${volta ? '<button class="bt" data-a="levar">Pedir a volta</button>' : '<button class="bt" data-a="voltar">Já posso voltar</button>'}</div>
       <button class="lk" data-a="despausar">Foi engano, desfazer a pausa</button></article></div>${volta ? '' : blocoClaude(c)}</div></div>`;
 }
 
@@ -181,7 +181,7 @@ function telaCorridas(c) {
   return pista('prova', `${topo()}<div class="cab"><div><h1 tabindex="-1">${todas.length ? `${fmtKm(somaKm(todas))} km em ${todas.length} ${todas.length === 1 ? 'corrida' : 'corridas'}` : 'Suas corridas'}</h1><p>${todas.length ? `Desde ${dataLonga(todas[todas.length - 1].data)}` : 'O histórico começa na primeira que você registrar.'}</p></div></div>`)
   + `<div class="miolo"><div class="corpo">${!todas.length ? '<div class="bts"><button class="bt" data-a="registrar">Registrar corrida</button></div>' : `
     <div class="opcoes" role="group" aria-label="Mostrar">${[['todas', 'Todas'], ['falta', `Falta avaliação (${falta.length})`]].map(([v, t]) => `<button class="bt ${est.filtro === v ? '' : 'b2'}" style="min-height:44px;font-size:16px" id="f-${v}" data-a="filtro" data-v="${v}" aria-pressed="${est.filtro === v}">${t}</button>`).join('')}</div>
-    ${falta.length ? `<section class="chama"><p>${falta.length === 1 ? 'Uma corrida espera' : `${falta.length} corridas esperam`} o Claude. A avaliação acontece na conversa e depois aparece aqui.</p><button class="bt" data-a="levar">Levar ao Claude</button></section>` : est.filtro === 'falta' ? '<p>Nenhuma corrida esperando. Tudo avaliado.</p>' : ''}
+    ${falta.length ? `<section class="chama"><p>${falta.length === 1 ? 'Uma corrida espera' : `${falta.length} corridas esperam`} a avaliação do Claude.</p><button class="bt" data-a="levar">Pedir avaliação</button></section>` : est.filtro === 'falta' ? '<p>Nenhuma corrida esperando. Tudo avaliado.</p>' : ''}
     ${meses.map(m => `<section class="bloco"><h2>${cap(MESES[+m.slice(5) - 1])}</h2><ul class="linhas">${vis.filter(k => k.data.startsWith(m)).map(k => linhaCorrida(k)).join('')}</ul></section>`).join('')}`}</div></div>`;
 }
 
@@ -403,7 +403,7 @@ async function salvarReg() {
   reg = null; guardarReg();
   if (nova.avaliacao) { fechar(); return avisar('Corrida salva.'); }
   if (dor?.forca === 'forte') return parar(dor, `na corrida de ${dataMini(nova.data)}`);
-  abrir(() => ({ titulo: 'Corrida salva', semVolta: true, html: `<div>${FALTA}</div>${loja.modo === 'nuvem' ? `<p>${nova.imagem ? 'A corrida e a imagem já estão' : 'A corrida já está'} no banco de dados.</p>` : ''}<p>${nova.imagem && !km ? 'O Claude lê os números na imagem e confirma com você.' : 'O Claude compara com o plano quando você abrir a conversa.'}${dor ? ' Conte também sobre a dor, sem esperar o fim da semana.' : ''}</p><div class="bts"><button class="bt" data-a="levar">Levar ao Claude</button><button class="bt b2" data-a="corrida" data-id="${e(id)}">Ver corrida</button></div>` }), true);
+  abrir(() => ({ titulo: 'Corrida salva', semVolta: true, html: `<div>${FALTA}</div>${loja.modo === 'nuvem' ? `<p>${nova.imagem ? 'A corrida e a imagem já estão' : 'A corrida já está'} no banco de dados.</p>` : ''}<p>${nova.imagem && !km ? 'O Claude lê os números na imagem e confirma com você.' : 'O Claude compara com o plano quando você abrir a conversa.'}${dor ? ' Conte também sobre a dor, sem esperar o fim da semana.' : ''}</p><div class="bts"><button class="bt" data-a="levar">Pedir avaliação</button><button class="bt b2" data-a="corrida" data-id="${e(id)}">Ver corrida</button></div>` }), true);
 }
 
 /* ---------- corrida ---------- */
@@ -412,7 +412,7 @@ const folhaCorrida = id => () => {
   const k = loja.corridas.get(id); if (!k) return null;
   const t = treinoDa(k), r = ritmoDe(k), foto = urlFoto(k.imagem), a = k.avaliacao, pr = t && partePrincipal(t), m = t ? Math.max(t.km, k.km || 0) : 0;
   return { titulo: nomeCorrida(k), viva: true, html: `<p class="peq">${cap(DIAS[diaSem(k.data)])}, ${dataLonga(k.data)}</p>
-    ${a ? '' : `<section class="chama"><div>${FALTA}</div><p>Ele compara com o plano quando você abrir a conversa.</p><button class="bt" data-a="levar">Levar ao Claude</button></section>`}
+    ${a ? '' : `<section class="chama"><div>${FALTA}</div><p>Ele compara com o plano quando você abrir a conversa.</p><button class="bt" data-a="levar">Pedir avaliação</button></section>`}
     <dl class="nums"><div><dt>Distância</dt><dd>${k.km ? fmtKm(k.km, 2) : '?'}</dd></div><div><dt>Tempo</dt><dd>${k.seg ? fmtTempo(k.seg) : '?'}</dd></div><div><dt>Por km</dt><dd>${r ? fmtRitmo(r) : '?'}</dd></div></dl>
     ${k.km ? '' : '<p>O Claude vai ler estes números na imagem.</p>'}
     ${foto ? `<button class="grande" data-a="ampliar" aria-label="Ver a imagem inteira"><img src="${e(foto)}" alt="Imagem da corrida, com mapa e estatísticas"></button>` : ''}
@@ -441,7 +441,7 @@ async function salvarMal() {
   })) return;
   if (dor?.forca === 'forte') return parar(dor, mal.perdido ? `no dia do treino de ${dataMini(t.data)}` : 'antes do treino');
   const fala = { cansaco: 'Descanse hoje. Um treino a menos não atrapalha a prova.', dor: 'Não corra hoje. Se a dor não melhorar em alguns dias, procure um médico ou fisioterapeuta.', doente: 'Não corra hoje. Com febre, só volte quando ela tiver passado.', outro: 'Tudo bem. O treino fica em espera.' }[mal.motivo];
-  abrir(() => ({ titulo: mal.perdido ? 'Anotado' : 'Treino em espera', semVolta: true, html: `<p>${fala}</p><p>O Claude propõe um ajuste, e nada muda no plano sem o seu sim.</p><div class="bts"><button class="bt" data-a="levar">Levar ao Claude</button><button class="bt b2" data-a="fechar">Agora não</button></div>` }), true);
+  abrir(() => ({ titulo: mal.perdido ? 'Anotado' : 'Treino em espera', semVolta: true, html: `<p>${fala}</p><p>O Claude propõe um ajuste, e nada muda no plano sem o seu sim.</p><div class="bts"><button class="bt" data-a="levar">Pedir ajuste</button><button class="bt b2" data-a="fechar">Agora não</button></div>` }), true);
 }
 async function parar(dor, quando) {
   await tentarSalvar(async () => { await mudarConfig({ status: 'parado', pausa: { motivo: 'dor', desde: hoje(), onde: dor.onde || '' } }); await recado('dor', `Dor forte${dor.onde ? ` (${dor.onde})` : ''} ${quando}. O plano está parado desde ${dataMini(hoje())}`); });
@@ -450,7 +450,7 @@ async function parar(dor, quando) {
 const folhaPerdi = id => () => ({ titulo: 'Treino perdido', html: `<p><strong>${e(loja.treinos.get(id)?.titulo)}, ${dataMini(loja.treinos.get(id)?.data || hoje())}.</strong> Acontece. O que houve?</p><div class="bts">${['Falta de tempo', 'Cansaço', 'Dor', 'Doente', 'Outro motivo'].map(m => `<button class="bt b2" data-a="perdido" data-id="${e(id)}" data-v="${m}">${m}</button>`).join('')}</div>` });
 const folhaPausa = () => ({ titulo: 'Pausar o plano', html: `<p>Os treinos somem da tela e ninguém cobra nada. Na volta, o Claude propõe um retorno aos poucos.</p><div class="bts">${[['ferias', 'Férias'], ['doenca', 'Doença'], ['lesao', 'Lesão']].map(([v, t]) => `<button class="bt b2" data-a="pausar" data-v="${v}">${t}</button>`).join('')}</div>` });
 
-/* ---------- levar ao Claude ---------- */
+/* ---------- avaliação: a mensagem para o Claude ---------- */
 /* Cada semana, de segunda a domingo, tem o seu chat no projeto. Fora das semanas do plano, o nome é a data. */
 const chatDaSemana = c => { const n = semanaDe(c, c.hoje), d = diasSemana(c, n); const dias = intervalo(d[0], d[6]); return n >= 1 && n <= c.cfg.semanas ? `semana ${n} (${dias})` : `semana de ${dias}`; };
 const mensagem = () => {
@@ -458,7 +458,8 @@ const mensagem = () => {
   if (!c.cfg) return `Oi, Claude. Quero criar o plano do meu app de corrida Fôlego. Faça as perguntas, confira com as regras de segurança e só grave no app depois do meu sim.${p.length ? `\n\nPendente:\n${p.map(x => `- ${x}`).join('\n')}` : ''}`;
   return `Oi, Claude. Veja os dados do meu app de corrida Fôlego e cuide do que está pendente. Use o chat da ${chatDaSemana(c)}. Se ele ainda não existir, abra um novo.\n\n${p.length ? `Pendente:\n${p.map(x => `- ${x}`).join('\n')}` : 'Nada está pendente. Só dê uma olhada geral.'}\n\nSe a corrida tiver imagem, leia os números e confirme comigo. Confira tudo com as regras de segurança e só mude o plano depois do meu sim.`;
 };
-const folhaLevar = () => ({ titulo: 'Levar ao Claude', html: `${comIA = blocoIA()}<p>Copie a mensagem e cole no chat do projeto. ${loja.config ? `O Claude leva para o chat da ${chatDaSemana(contexto())}. Cada semana tem o seu, e você não precisa criar nenhum.` : 'O Claude faz as perguntas lá.'}</p><p class="msg" id="msg">${e(mensagem())}</p>
+const tituloLevar = c => !c.cfg ? 'Criar meu plano' : pendencias(c).length ? 'Avaliação' : 'Mudar o plano';
+const folhaLevar = () => ({ titulo: tituloLevar(contexto()), html: `${comIA = blocoIA()}<p>Copie a mensagem e cole no chat do projeto. ${loja.config ? `O Claude leva para o chat da ${chatDaSemana(contexto())}. Cada semana tem o seu, e você não precisa criar nenhum.` : 'O Claude faz as perguntas lá.'}</p><p class="msg" id="msg">${e(mensagem())}</p>
     <div class="bts"><button class="bt" data-a="copiar">Copiar mensagem</button>${/^https:\/\/claude\.ai\//.test(loja.config?.conversa || '') ? `<a class="bt b2" href="${e(loja.config.conversa)}" target="_blank" rel="noopener">Abrir o projeto</a>` : ''}</div><p class="peq" id="copiou" role="status"></p>` });
 
 /* ---------- perguntar ao Claude aqui ----------
@@ -474,16 +475,15 @@ const paraCa = c => { const p = pendentes(c); return { ...p, recados: p.recados.
 const temPendente = p => p.recados.length + p.corridas.length + p.semana + p.minhas.length > 0;
 const blocoIA = () => {
   const c = contexto(); if (!loja.ia || c.cfg?.status !== 'ativo') return '';
-  const so = lista('recados').some(r => r.aberto && SO_NO_CHAT.includes(r.tipo));
+  const avaliar = temPendente(paraCa(c)), so = lista('recados').some(r => r.aberto && SO_NO_CHAT.includes(r.tipo));
   return `<section class="papel bloco">${ia.parar ? '<div role="status"><h2>O Claude está lendo</h2><p class="peq">Ele olha as corridas, o plano e os limites. Pode levar um ou dois minutos.</p></div><button class="bt b2" data-a="pararIA">Parar</button>'
-    : `<div><h2>Resolver aqui</h2><p class="peq">O Claude responde dentro do app e usa o seu limite de uso. Nada é salvo sem o seu sim.${so ? ' O aviso sobre a rotina ou a pausa mexe no plano inteiro e fica para a conversa.' : ''}</p></div>
-    <div class="campo"><label for="i-conta">${temPendente(paraCa(c)) ? 'Quer contar ou pedir algo? (opcional)' : 'O que você quer pedir?'}</label><textarea id="i-conta" maxlength="1000" placeholder="Posso correr na sexta em vez de quinta?">${e(ia.conta)}</textarea></div>
-    ${ia.erro ? `<p class="erro" role="alert">${e(ia.erro)}</p>` : ''}<button class="bt" data-a="perguntar">Perguntar ao Claude</button>`}</section><h2>Ou pela conversa</h2>`;
+    : `<div class="campo"><label for="i-conta">${avaliar ? 'Observações (opcional)' : 'O que você quer mudar?'}</label><textarea id="i-conta" maxlength="1000" placeholder="${avaliar ? 'Senti as pernas pesadas. Posso correr na sexta?' : 'Posso correr na sexta em vez de quinta?'}">${e(ia.conta)}</textarea></div>
+    ${ia.erro ? `<p class="erro" role="alert">${e(ia.erro)}</p>` : ''}<button class="bt" data-a="perguntar">Perguntar ao Claude</button>`}</section><h2>Ou pela conversa</h2>${so ? '<p>O aviso sobre a rotina ou a pausa mexe no plano inteiro e fica para a conversa.</p>' : ''}`;
 };
 const naLevar = () => folha.open && pilha[pilha.length - 1] === folhaLevar;
 async function perguntar(recusa = []) {
   const c = contexto(), p = paraCa(c), conta = ia.conta.trim(), vez = new AbortController();
-  ia.erro = !conta && !temPendente(p) ? 'Escreva o que você quer pedir.' : ''; if (ia.erro) return pintarFolha(true);
+  ia.erro = !conta && !temPendente(p) ? 'Escreva o que você quer mudar.' : ''; if (ia.erro) return pintarFolha(true);
   ia.parar = () => vez.abort(); pintarFolha(true); $('[data-a=pararIA]', folha)?.focus();
   try {
     const max = (await loja.ia.limits().catch(() => null))?.images?.maxCount || 0, comNumeros = k => k.km && k.seg ? 1 : 0;
