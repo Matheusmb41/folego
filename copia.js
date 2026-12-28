@@ -27,7 +27,7 @@ article{display:flex;flex-wrap:wrap;gap:16px;background:#fff;border-radius:12px;
 .n{font-size:21px;font-weight:600}table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}td{padding:8px 12px;border-top:1px solid #d9dbd6;vertical-align:top}tr:first-child td{border-top:0}td:nth-child(3){text-align:right;white-space:nowrap}
 i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;background:#24272c}.leve{background:#1b74b8}.forte{background:#c8382a}.longo{background:#7a4fb5}main{padding-bottom:40px}
 </style></head><body>
-<header><p>Fôlego</p><h1>Cópia de ${inteira(dia)}</h1><p>${g ? `${x(g.prova.nome)}, ${inteira(g.prova.data)}${g.prova.metaSeg ? `. Meta: ${horas(g.prova.metaSeg)}` : ''}.<br>${um(treinos.length, 'treino', 'treinos')} no plano, ${fmtKm(somaKm(treinos))} km. ` : ''}${um(corridas.length, 'corrida', 'corridas')}, ${fmtKm(somaKm(corridas))} km.</p></header>
+<header><p>Fôlego</p><h1>Cópia de ${inteira(dia)}</h1><p>${g ? `${x(g.prova.nome)}, ${inteira(g.prova.data)}${g.prova.metaSeg ? `. Meta: ${fmtMeta(g.prova.metaSeg)}` : ''}.<br>${um(treinos.length, 'treino', 'treinos')} no plano, ${fmtKm(somaKm(treinos))} km. ` : ''}${um(corridas.length, 'corrida', 'corridas')}, ${fmtKm(somaKm(corridas))} km.</p></header>
 <main>${corridas.length ? `<section><h2>Corridas</h2>${corridas.reverse().map(corrida).join('')}</section>` : ''}
 ${g ? `<section><h2>Plano</h2>${Array.from({ length: g.semanas }, (_, i) => semana(i + 1)).join('')}</section>` : ''}
 ${textos('O que mudou no plano', d.mudancas)}${textos('Avisos ao Claude', d.recados)}</main>

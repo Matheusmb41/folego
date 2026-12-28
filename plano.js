@@ -1,5 +1,5 @@
-/* Mudanças no plano: como uma proposta é guardada e conferida, e as que mexem no plano inteiro (rotina nova e volta de uma pausa).
-   Funções puras, como as de regras.js: recebem ctx = { cfg, treinos, corridas, hoje } e devolvem a proposta. Quem mostra e salva é telas.js. */
+/* Mudanças no plano: como uma proposta é guardada e conferida, a rotina nova, que mexe no plano inteiro. Funções puras,
+   como as de regras.js: recebem ctx = { cfg, treinos, corridas, hoje } e devolvem a proposta. Quem mostra e salva é telas.js. */
 if (typeof module !== 'undefined') Object.assign(globalThis, require('./regras.js'));
 
 /* ---------- a proposta: [{ id, antes, depois }] ----------
@@ -20,9 +20,9 @@ const aplicar = (treinos, mudancas) => [...treinos.flatMap(t => { const m = muda
 
 /* O que passa dos limites por causa da proposta, desta semana até o fim do plano: menos km agora também baixa o limite das semanas seguintes. */
 function conferirProposta(ctx, mudancas, config) {
-  const depois = { ...ctx, cfg: { ...ctx.cfg, ...config }, treinos: aplicar(ctx.treinos, mudancas) }, saida = [];
+  const depois = { ...ctx, cfg: { ...ctx.cfg, ...config }, treinos: aplicar(ctx.treinos, mudancas) }, saida = [], primeira = Math.min(...mudancas.flatMap(m => [m.antes, m.depois]).filter(x => x?.data).map(x => semanaDe(ctx, x.data)));
   for (let n = Math.max(1, semanaDe(depois, ctx.hoje)); n <= depois.cfg.semanas; n++) {
-    const antes = config?.semanas ? [] : conferir(ctx, n);
+    const antes = config?.semanas && n >= primeira ? [] : conferir(ctx, n); // plano novo: as semanas dele têm de caber por si, não só não piorar
     for (const x of conferir(depois, n)) { const a = antes.find(y => y.id === x.id); if (!x.ok && (!a || a.ok || x.passa > a.passa + 0.05)) saida.push({ nome: x.nome, texto: `Semana ${n}: ${x.texto}` }); }
   }
   const abertos = depois.treinos.filter(t => t.status === 'planejado' && t.data >= ctx.hoje), dois = abertos.find(t => mudancas.some(m => m.id === t.id && m.depois?.data) && abertos.some(o => o.id !== t.id && o.data === t.data));
@@ -71,49 +71,31 @@ function aparar(ctx, de = 1) {
    Cada treino que falta vai para um dos novos dias livres, a partir da próxima segunda. O longo prefere o fim de semana, e dois puxados
    não ficam em dias seguidos. Se há menos dias do que treinos, sai primeiro a corrida leve mais curta. */
 const arranjos = (quantos, dias) => !quantos ? [[]] : dias.flatMap((d, i) => arranjos(quantos - 1, dias.filter((_, j) => j !== i)).map(r => [d, ...r]));
+/* O melhor dia para cada treino. duroAntes: o último treino puxado antes destes. longa: qual deles prefere o fim de semana.
+   colados: não houve jeito, e dois puxados ficaram em dias seguidos. */
+function encaixar(ts, vagas, duroAntes, prova, longa) {
+  const fimDeSemana = vagas.some(d => diaSem(d) % 6 === 0), juntos = l => l.filter((d, i) => i && difDias(l[i - 1], d) < 2).length, duros = ds => [duroAntes, ...ts.flatMap((t, i) => TIPOS[t.tipo].forte ? [ds[i]] : []), prova].filter(Boolean).sort();
+  const custo = ds => juntos(duros(ds)) * 100 + juntos([...ds].sort()) * 2 + ts.reduce((a, t, i) => a + (t.data ? Math.abs(difDias(t.data, ds[i])) : 0) + (i === longa && fimDeSemana && diaSem(ds[i]) % 6 ? 40 : 0) + ds.slice(0, i).filter(d => d > ds[i]).length * 4, 0);
+  const dias = arranjos(ts.length, vagas).map(ds => [custo(ds), ds]).sort((a, b) => a[0] - b[0])[0][1]; return { dias, colados: juntos(duros(dias)) > 0 };
+}
 function novaRotina(ctx, livres) {
-  const novos = new Map(ctx.treinos.map(t => [t.id, t])), valor = t => ({ leve: 0, forte: 1, longo: 2 }[t.tipo] ?? 3) * 100 + t.km, fimDeSemana = livres.some(d => d % 6 === 0);
+  const novos = new Map(ctx.treinos.map(t => [t.id, t])), valor = t => ({ leve: 0, forte: 1, longo: 2 }[t.tipo] ?? 3) * 100 + t.km;
   const desde = Math.max(1, semanaDe(ctx, ctx.hoje) + (diaSem(ctx.hoje) === 1 ? 0 : 1)); let sairam = 0, duroAntes = '';
   for (let n = desde; n <= ctx.cfg.semanas; n++) {
     const dias = diasSemana(ctx, n), prova = ctx.treinos.find(t => t.tipo === 'prova' && dias.includes(t.data)), daqui = ctx.treinos.filter(t => dias.includes(t.data) && t.status === 'planejado' && t !== prova).sort(porDia);
     const vagas = dias.filter(d => d >= ctx.hoje && livres.includes(diaSem(d)) && (!prova || d < prova.data) && !noDia(ctx.corridas, d).length);
     while (daqui.length > vagas.length) { const sai = daqui.reduce((a, t) => valor(t) < valor(a) ? t : a); daqui.splice(daqui.indexOf(sai), 1); novos.delete(sai.id); sairam++; }
     if (!daqui.length) continue;
-    const duros = ds => [duroAntes, ...daqui.flatMap((t, i) => TIPOS[t.tipo].forte ? [ds[i]] : []), prova?.data || ''].filter(Boolean).sort(), colados = l => l.filter((d, i) => i && difDias(l[i - 1], d) < 2).length;
-    const custo = ds => colados(duros(ds)) * 100 + colados([...ds].sort()) * 2 + daqui.reduce((a, t, i) => a + Math.abs(difDias(t.data, ds[i])) + (t.tipo === 'longo' && fimDeSemana && diaSem(ds[i]) % 6 ? 40 : 0) + ds.slice(0, i).filter(d => d > ds[i]).length * 4, 0);
-    const melhor = arranjos(daqui.length, vagas).map(ds => [custo(ds), ds]).sort((a, b) => a[0] - b[0])[0][1];
-    daqui.forEach((t, i) => novos.set(t.id, { ...t, data: melhor[i] }));
+    const { dias: melhor, colados } = encaixar(daqui, vagas, duroAntes, prova?.data, daqui.findIndex(t => t.tipo === 'longo'));
     /* sem dia no meio para descansar, o treino forte vira leve */
-    if (colados(duros(melhor))) daqui.forEach((t, i) => { if (t.tipo === 'forte') novos.set(t.id, { ...t, ...corridaLeve(ctx, melhor[i], t.km, 'Num ritmo em que dá para conversar.') }); });
-    duroAntes = duros(melhor).filter(d => novos.size && [...novos.values()].some(t => t.data === d && TIPOS[t.tipo].forte)).pop() || duroAntes;
+    daqui.forEach((t, i) => novos.set(t.id, colados && t.tipo === 'forte' ? { ...t, ...corridaLeve(ctx, melhor[i], t.km, 'Num ritmo em que dá para conversar.') } : { ...t, data: melhor[i] }));
+    duroAntes = [...daqui.map(t => novos.get(t.id)), ...(prova ? [prova] : [])].filter(t => TIPOS[t.tipo].forte).map(t => t.data).sort().pop() || duroAntes;
   }
   const mudancas = diferenca(ctx.treinos, aparar({ ...ctx, treinos: [...novos.values()] }));
   return { mudancas, sairam, desde, config: { diasLivres: livres } };
 }
+const emOrdem = dias => [...dias].sort((a, b) => (a || 7) - (b || 7)), osDias = dias => { const nomes = emOrdem(dias).map(d => DIAS[d]); return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`; }; // de segunda a domingo
+const contarRotina = (ctx, r) => { const quais = osDias(r.config.diasLivres); return { resumo: `Rotina nova: ${quais}.`, fala: !r.mudancas.length ? 'Nenhum treino precisa mudar de dia. O plano fica igual.'
+  : `Os treinos passam para ${quais}, a partir de ${dataLonga(diasSemana(ctx, r.desde)[0])}. ${r.sairam ? `Como sobram menos dias, ${r.sairam === 1 ? 'uma corrida leve sai' : `${r.sairam} corridas leves saem`} do plano, e algumas das outras encolhem para caber nos limites.` : 'O km de cada semana não muda.'}` }; };
 
-/* ---------- volta de uma pausa ----------
-   Até 6 dias parado, o plano segue de onde está e o que passou fica como perdido. Depois disso, a volta é aos poucos e dura cerca do tempo
-   parado: começa na metade do que a pessoa corria (um terço, se parou mais de um mês), só com corridas leves, e o plano continua
-   de onde parou, mais para a frente. */
-function voltaDaPausa(ctx) {
-  const g = ctx.cfg, desde = g.pausa?.desde || ctx.hoje, feitas = ctx.corridas.filter(k => k.km && k.data <= ctx.hoje).sort(porDia), ultima = feitas[feitas.length - 1]?.data || desde;
-  const parado = difDias(ultima, ctx.hoje), faltam = ctx.treinos.filter(t => t.status === 'planejado' && t.data >= desde).sort(porDia), livre = { status: 'ativo', pausa: null };
-  if (parado <= 6 || !faltam.length) {
-    const nova = ctx.treinos.map(t => faltam.includes(t) && t.data < ctx.hoje && t.tipo !== 'prova' ? { ...t, status: 'perdido', motivo: 'Pausa' } : t);
-    return { parado, mudancas: diferenca(ctx.treinos, aparar({ ...ctx, treinos: nova })), config: livre, voltando: 0, adiou: 0 };
-  }
-  const nParou = semanaDe(ctx, faltam[0].data), agora = semanaDe(ctx, ctx.hoje), livresDe = n => diasSemana(ctx, n).filter(d => d >= ctx.hoje && g.diasLivres.includes(diaSem(d)));
-  /* a última semana da volta vale pela semana em que o plano parou, a não ser que nela houvesse um teste ou a prova */
-  const daParada = faltam.filter(t => semanaDe(ctx, t.data) === nParou), trocar = !daParada.some(t => t.tipo === 'prova' || /teste/i.test(t.titulo)), perda = parado <= 28 ? 1 : parado <= 56 ? 0.85 : 0.7;
-  const inicio = livresDe(agora).length > 1 ? agora : agora + 1, voltando = Math.min(8, Math.round(parado / 7)), adiou = Math.max(0, inicio + voltando - nParou - (trocar ? 1 : 0));
-  const antes = naBase(ctx, nParou) ? g.base : {}, corria = Math.max(antes.semanaKm || 0, ...[0, 1, 2, 3, 4].map(i => kmFeito(ctx, semanaDe(ctx, desde) - i))) || kmPlanejado(ctx, nParou);
-  const maior = Math.max(antes.longaKm || 0, ...feitas.filter(k => difDias(k.data, desde) <= 30).map(k => k.km)) || corria / 2, base = { semanaKm: decimo(corria * perda), longaKm: decimo(maior * perda), de: inicio, ate: inicio + voltando };
-  const nova = ctx.treinos.filter(t => !trocar || !daParada.includes(t)).map(t => faltam.includes(t) ? { ...t, data: soma(t.data, adiou * 7) } : t), comeco = parado <= 28 ? 0.5 : 0.35;
-  for (let i = 0; i < voltando; i++) {
-    const km = base.semanaKm * (comeco + (0.85 - comeco) * (voltando > 1 ? i / (voltando - 1) : 0.3)), dias = livresDe(inicio + i), q = Math.min(dias.length, km < 6 ? 2 : 3), fatias = [[], [1], [0.45, 0.55], [0.3, 0.3, 0.4]][q];
-    fatias.forEach((f, j) => { const data = dias[q > 1 ? Math.round(j * (dias.length - 1) / (q - 1)) : 0]; nova.push({ id: `v-${data}`, ...corridaLeve(ctx, data, Math.max(1.5, decimo(km * f)), 'Volta aos poucos: corra solto e, se precisar, caminhe um pouco.') }); });
-  }
-  const config = { ...livre, semanas: g.semanas + adiou, prova: { ...g.prova, data: soma(g.prova.data, adiou * 7) }, base };
-  return { parado, mudancas: diferenca(ctx.treinos, aparar({ ...ctx, cfg: { ...g, ...config }, treinos: nova })), config, voltando, adiou };
-}
-if (typeof module !== 'undefined') module.exports = { diferenca, aplicar, conferirProposta, venceu, aparar, corridaLeve, novaRotina, voltaDaPausa };
+if (typeof module !== 'undefined') module.exports = { diferenca, aplicar, conferirProposta, venceu, aparar, corridaLeve, encaixar, ritmoLeve, porDia, decimo, novaRotina, contarRotina, emOrdem, osDias, igual };

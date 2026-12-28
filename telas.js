@@ -1,5 +1,5 @@
-/* Telas e ações. Usa regras.js (contas e regras), plano.js (propostas, rotina nova, volta de uma pausa), dados.js (loja, gravar, mudar, apagar, imagens),
-   ia.js (o pedido ao Claude e a resposta) e copia.js (baixar uma cópia). */
+/* Telas e ações. Usa regras.js (contas e regras), plano.js (propostas e rotina nova), montar.js (o plano até uma meta, a volta de uma pausa),
+   dados.js (loja, gravar, mudar, apagar, imagens), ia.js (o pedido ao Claude e a resposta) e copia.js (baixar uma cópia). */
 {
 const $ = (s, r = document) => r.querySelector(s);
 const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -88,6 +88,8 @@ const blocoClaude = c => {
     <button class="bt" id="bLevar" data-a="levar">Pedir avaliação</button></section>`;
 };
 
+const proximaMeta = c => c.cfg.prova.data < c.hoje && !lendo() && !decide(aberto()) ? '<section class="chama"><div><h2>Qual é a próxima meta?</h2><p class="peq">Escolha a distância, o tempo e a data, e o app monta o plano novo.</p></div><button class="bt" data-a="meta">Escolher a meta</button></section>' : '';
+
 /* ---------- Hoje ---------- */
 function peito(t, c) {
   const k = t.corridaId && loja.corridas.get(t.corridaId), pr = partePrincipal(t), dia = loja.dias.get(t.data), id = e(t.id);
@@ -128,7 +130,7 @@ function telaHoje(c) {
       ${extras.length ? `<ul class="linhas">${extras.map(linhaCorrida).join('')}</ul>` : ''}
       ${folga ? `<div class="peitoW"><article class="peito t-folga"><header></header><p class="descanso"><b>Descanso</b></p><p>${d < c.hoje ? 'Foi dia de recuperar as pernas.' : 'Sem corrida. É na folga que o corpo se recupera do treino.'}</p>
         ${d >= c.hoje ? !dentro ? '' : `<div class="bts"><button class="bt b2" data-a="adicionar" data-d="${d}">Adicionar treino</button></div>` : `<div class="bts"><button class="bt b2" data-a="registrar" data-d="${d}">Registrar uma corrida</button></div>`}</article></div>` : ''}</div>
-    <div class="pilha">${blocoClaude(c)}
+    <div class="pilha">${blocoClaude(c)}${proximaMeta(c)}
       ${semReg.length ? `<section class="bloco"><h2>Sem registro</h2><ul class="linhas">${semReg.map(t => linhaTreino(t)).join('')}</ul></section>` : ''}
       ${prox.length ? `<section class="bloco"><h2>${d === c.hoje ? 'A seguir' : 'Depois deste dia'}</h2><ul class="linhas">${prox.slice(0, 3).map(t => linhaTreino(t)).join('')}</ul></section>` : ''}</div></div></div>`;
 }
@@ -144,10 +146,12 @@ function telaPausa(c) {
 
 /* ---------- Plano ---------- */
 function telaPlano(c) {
-  const g = c.cfg, atual = Math.min(Math.max(semanaDe(c, c.hoje), 1), g.semanas), n = est.sem ?? atual, dias = diasSemana(c, n), f = difDias(c.hoje, g.prova.data);
+  const g = c.cfg, atual = Math.min(Math.max(semanaDe(c, c.hoje), 1), g.semanas), n = Math.min(est.sem ?? atual, g.semanas), dias = diasSemana(c, n), f = difDias(c.hoje, g.prova.data);
   const kms = Array.from({ length: g.semanas }, (_, i) => ({ n: i + 1, p: kmPlanejado(c, i + 1), f: kmFeito(c, i + 1) })), max = Math.max(1, ...kms.map(k => Math.max(k.p, k.f)));
   const s = kms[n - 1], rev = loja.semanas.get(String(n))?.revisao, regras = conferir(c, n), nProva = semanaDe(c, g.prova.data);
   const mud = lista('mudancas').sort((a, b) => a.em < b.em ? 1 : -1);
+  const raias = kms.slice(Math.max(0, Math.min(n - 3, g.semanas - 40))), largura = Math.min(innerWidth, 1008) / raias.length, vao = largura < 22 ? Math.ceil(26 / largura) : 1;
+  const numero = k => k === atual || (Math.abs(k - atual) >= vao && (largura > 15.8 || k === n || (k % 4 === 0 && Math.abs(k - n) > 2))); // plano longo: só alguns números cabem embaixo, e o de hoje, com fundo, precisa de mais espaço
   const linhas = dias.map(d => {
     const ts = noDia(c.treinos, d), ex = noDia(c.corridas, d).filter(k => !treinoDa(k));
     const dn = `<span class="diaN ${d === c.hoje ? 'hoje' : ''}"><small>${DIAS3[diaSem(d)]}</small><b>${dt(d).getDate()}</b></span>`;
@@ -156,9 +160,9 @@ function telaPlano(c) {
       : `<li><button class="linha comDia folga" id="v-${d}" data-a="adicionar" data-d="${d}" aria-label="${DIAS[diaSem(d)]}, dia ${dt(d).getDate()}: descanso. Adicionar treino">${dn}<span class="mini"></span><span class="peq">Descanso</span>${ic('mais')}</button></li>`;
   }).join('');
   return pista('prova', `${topo()}<div class="cab"><div><h1 tabindex="-1">${f > 1 ? `${f} dias para a prova` : f === 1 ? 'A prova é amanhã' : f === 0 ? 'A prova é hoje' : 'Plano concluído'}</h1>
-      <p>${e(g.prova.nome)}, ${dataLonga(g.prova.data)} de ${dt(g.prova.data).getFullYear()}${g.prova.metaSeg ? `. Meta: ${horas(g.prova.metaSeg)}` : ''}</p></div></div>
-    <div class="raias estreitas" role="group" aria-label="Semanas do plano, em km">${kms.map(k => `<button class="raia ${k.n === atual ? 'hoje' : ''}" id="s-${k.n}" data-a="semana" data-n="${k.n}" aria-pressed="${k.n === n}" aria-label="Semana ${k.n}: ${fmtKm(k.p)} km planejados${k.f ? `, ${fmtKm(k.f)} feitos` : ''}${semanaLeve(c, k.n) ? ', leve' : ''}${k.n === nProva ? ', semana da prova' : ''}">
-      ${k.n === nProva ? '<span class="xadrez"></span>' : ''}${k.n === n ? `<span class="km">${fmtKm(Math.round(k.p))}<small>km</small></span>` : ''}<span class="b" style="height:${Math.round(Math.max(k.p, k.f) / max * 92)}px">${k.f ? `<i style="height:${Math.round(k.f / Math.max(k.p, k.f) * 100)}%"></i>` : ''}</span><span class="n"><b>${k.n}</b></span></button>`).join('')}</div>`)
+      <p>${e(g.prova.nome)}, ${dataLonga(g.prova.data)} de ${dt(g.prova.data).getFullYear()}${g.prova.metaSeg ? `. Meta: ${fmtMeta(g.prova.metaSeg)}` : ''}</p></div></div>
+    <div class="raias estreitas" role="group" aria-label="Semanas do plano, em km">${raias.map(k => `<button class="raia ${k.n === atual ? 'hoje' : ''}" id="s-${k.n}" data-a="semana" data-n="${k.n}" aria-pressed="${k.n === n}" aria-label="Semana ${k.n}: ${fmtKm(k.p)} km planejados${k.f ? `, ${fmtKm(k.f)} feitos` : ''}${semanaLeve(c, k.n) ? ', leve' : ''}${k.n === nProva ? ', semana da prova' : ''}">
+      ${k.n === nProva ? '<span class="xadrez"></span>' : ''}${k.n === n ? `<span class="km">${fmtKm(Math.round(k.p))}<small>km</small></span>` : ''}<span class="b" style="height:${Math.round(Math.max(k.p, k.f) / max * 92)}px">${k.f ? `<i style="height:${Math.round(k.f / Math.max(k.p, k.f) * 100)}%"></i>` : ''}</span><span class="n">${numero(k.n) ? `<b>${k.n}</b>` : ''}</span></button>`).join('')}</div>`)
   + `<div class="miolo"><div class="corpo duas"><div class="pilha">
     <section class="bloco"><header><div><h2>Semana ${n}</h2><p class="peq">${intervalo(dias[0], dias[6])}</p></div><div class="setas"><button class="ic" id="sAnt" data-a="semana" data-n="${n - 1}" aria-label="Semana anterior" ${n <= 1 ? 'disabled' : ''}>${ic('volta')}</button><button class="ic" id="sProx" data-a="semana" data-n="${n + 1}" aria-label="Próxima semana" ${n >= g.semanas ? 'disabled' : ''}>${ic('indo')}</button></div></header>
       <p>${fmtKm(s.p)} km planejados${s.f ? `, ${fmtKm(s.f)} feitos` : ''}.${semanaLeve(c, n) ? ' Semana leve.' : ''}${n === nProva ? ' Semana da prova.' : ''}</p>
@@ -167,7 +171,7 @@ function telaPlano(c) {
       ${rev ? `<section class="bloco"><h2>Revisão do Claude</h2><p class="papel">${e(rev)}</p></section>` : ''}
       <section class="bloco"><div><h2>Regras de segurança</h2><p class="peq">O app confere cada semana. O Claude também não passa destes limites.</p></div>
         <ul class="linhas">${regras.map(r => `<li class="regra ${r.ok ? '' : 'ruim'}">${ic(r.ok ? 'ok' : 'alerta')}<div><h3>${r.nome}${r.ok ? '' : ': fora do limite'}</h3><p class="peq">${e(r.texto)}</p></div></li>`).join('')}</ul></section>
-      ${c.cfg.status === 'ativo' && !lendo() && !decide(aberto()) ? '<section class="chama"><div><h2>Quer mudar algo?</h2><p class="peq">Escreva o pedido, e o Claude propõe a mudança aqui.</p></div><button class="bt" data-a="levar" data-v="mudar">Pedir ao Claude</button></section>' : ''}
+      ${proximaMeta(c) || (c.cfg.status === 'ativo' && !lendo() && !decide(aberto()) ? '<section class="chama"><div><h2>Quer mudar algo?</h2><p class="peq">Escreva o pedido, e o Claude propõe a mudança aqui.</p></div><div class="bts"><button class="bt" data-a="levar" data-v="mudar">Pedir ao Claude</button><button class="bt b2" data-a="meta">Trocar a meta</button></div></section>' : '')}
       ${mud.length ? `<section class="bloco"><h2>O que mudou no plano</h2><ul class="linhas">${mud.slice(0, 5).map(m => `<li class="regra" style="display:block"><p>${e(m.texto)}</p><p class="peq">${m.quem === 'claude' ? 'Claude' : 'Você'}, ${dataMini(iso(new Date(m.em)))}</p></li>`).join('')}</ul></section>` : ''}</div></div></div>`;
 }
 
@@ -195,7 +199,7 @@ function colunas(itens, { ref, leg, cor = 'prova', todos } = {}) {
   const feitos = itens.filter(i => i.feito), topoV = Math.max(0, ...feitos.map(i => i.feito)), rot = i => i.feito && (todos || i.feito === topoV || i === feitos[feitos.length - 1]);
   return `<div class="graf t-${cor}"><div class="cols">${ref ? `<div class="ref" style="bottom:${h(ref.valor)}"><span>${ref.nome}</span></div>` : ''}${itens.map(i => `<button class="c" data-dica="${e(i.dica)}" aria-label="${e(i.dica.replace('|', ', '))}">
       ${i.plano ? `<span class="pl" style="height:${h(i.plano)}"></span>` : ''}${i.feito ? `<span class="ft" style="height:${h(i.feito)}"></span>` : ''}${rot(i) ? `<span class="v" style="bottom:${h(Math.max(i.feito, i.plano || 0))}">${fmtKm(i.feito)}</span>` : ''}</button>`).join('')}</div>
-    <div class="eixo" aria-hidden="true">${itens.map(i => `<span>${i.rotulo}</span>`).join('')}</div>${leg ? `<div class="leg"><span><i></i>${leg[0]}</span><span><i class="pl"></i>${leg[1]}</span></div>` : ''}</div>`;
+    <div class="eixo" aria-hidden="true">${itens.map((i, k) => `<span>${itens.length < 29 || k % 4 === 3 ? i.rotulo : ''}</span>`).join('')}</div>${leg ? `<div class="leg"><span><i></i>${leg[0]}</span><span><i class="pl"></i>${leg[1]}</span></div>` : ''}</div>`;
 }
 const tabela = (cab, linhas) => `<details><summary>Ver em tabela</summary><table><thead><tr>${cab.map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${linhas.map(l => `<tr>${l.map((x, i) => i ? `<td>${x}</td>` : `<th scope="row">${x}</th>`).join('')}</tr>`).join('')}</tbody></table></details>`;
 
@@ -212,7 +216,7 @@ function telaEvolucao(c) {
   return pista('prova', !prev ? `${topo()}<div class="cab"><div><h1 tabindex="-1">Evolução</h1><p>Para calcular o tempo de prova, falta uma corrida de 3 km ou mais nos últimos 60 dias.</p></div></div>`
     : `${topo()}<div style="padding:2px 0 22px"><h1 tabindex="-1" style="font:500 17px/1.4 var(--texto)">Se a prova fosse hoje, você faria em</h1>
       <p class="num" style="margin:8px 0 12px"><b style="font-size:84px">${fmtTempo(prev.seg)}</b></p>
-      <p>Conta pela sua melhor corrida recente: ${fmtKm(prev.corrida.km)} km em ${fmtTempo(prev.corrida.seg)}, em ${dataLonga(prev.corrida.data)}.${dif == null ? '' : ` Sua meta é ${horas(g.prova.metaSeg)}${dif > 0 ? `, ${dif < 60 ? dif + ' segundos' : Math.round(dif / 60) + ' min'} mais rápida` : ': você já está dentro dela'}.`}</p></div>`)
+      <p>Conta pela sua melhor corrida recente: ${fmtKm(prev.corrida.km)} km em ${fmtTempo(prev.corrida.seg)}, em ${dataLonga(prev.corrida.data)}.${dif == null ? '' : ` Sua meta é ${fmtMeta(g.prova.metaSeg)}${dif > 0 ? `, ${dif < 60 ? dif + ' segundos' : Math.round(dif / 60) + ' min'} mais rápida` : ': você já está dentro dela'}.`}</p></div>`)
   + `<div class="miolo"><div class="corpo duas">
     <section class="papel bloco"><div><h2>Sua semana mais cheia teve ${fmtKm(cheia.feito)} km</h2><p class="peq">Km por semana do plano</p></div>${colunas(sems.map(s => ({ ...s, dica: `${fmtKm(s.feito)} km feitos|Semana ${s.n}: ${fmtKm(s.plano)} km planejados` })), { leg: ['Feito', 'Planejado'], todos: sems.length <= 5 })}${tabela(['Semana', 'Feito', 'Planejado'], sems.map(s => [s.n, fmtKm(s.feito) + ' km', fmtKm(s.plano) + ' km']))}</section>
     <section class="papel bloco"><div><h2>Sua maior corrida tem ${fmtKm(maior.km)} km</h2><p class="peq">Corrida mais longa de cada semana</p></div>${colunas(longos.map(s => ({ ...s, dica: `${s.feito ? fmtKm(s.feito) + ' km feitos' : fmtKm(s.plano) + ' km'}|Semana ${s.n}: ${fmtKm(s.plano)} km planejados` })), { cor: 'longo', leg: ['Feito', 'Planejado'], ref: { valor: g.prova.km, nome: `Prova: ${fmtKm(g.prova.km)} km` } })}${tabela(['Semana', 'Feito', 'Planejado'], longos.map(s => [s.n, s.feito ? fmtKm(s.feito) + ' km' : '–', fmtKm(s.plano) + ' km']))}</section>
@@ -249,8 +253,8 @@ function faixa() {
   return f && `<div class="faixa" ${demo ? '' : 'role="alert"'}>${f}</div>`;
 }
 function telaSemPlano() {
-  return pista('leve', `${topo()}<div class="cab"><div><h1 tabindex="-1">Seu plano começa numa conversa</h1><p>O Claude pergunta, escreve o plano e, com o seu sim, grava tudo aqui.</p></div></div><div class="raias" aria-hidden="true">${'<span class="raia"></span>'.repeat(7)}</div>`)
-  + `<div class="miolo"><div class="corpo solto"><div class="peitoW"><article class="peito"><header><h2>O que ele vai perguntar</h2></header><ul class="pontos">${['Qual prova e em que data', 'Em que dias você pode correr', 'Quanto você correu nas últimas semanas', 'Se sente alguma dor'].map((x, i) => `<li><b>${i + 1}</b><span>${x}</span></li>`).join('')}</ul><button class="bt" data-a="levar">Criar meu plano com o Claude</button></article></div></div></div>`;
+  return pista('leve', `${topo()}<div class="cab"><div><h1 tabindex="-1">Seu plano começa pela meta</h1><p>Você responde, o app monta o plano, e nada é salvo sem o seu sim.</p></div></div><div class="raias" aria-hidden="true">${'<span class="raia"></span>'.repeat(7)}</div>`)
+  + `<div class="miolo"><div class="corpo solto"><div class="peitoW"><article class="peito"><header><h2>O que você vai responder</h2></header><ul class="pontos">${['A distância, o tempo e a data', 'Em que dias você pode correr', 'Quanto você corre hoje'].map((x, i) => `<li><b>${i + 1}</b><span>${x}</span></li>`).join('')}</ul><button class="bt" data-a="meta">Criar meu plano</button></article></div></div></div>`;
 }
 function desenhar() {
   if (!pronto()) {
@@ -467,7 +471,7 @@ const folhaPausa = () => ({ titulo: 'Pausar o plano', html: `<p>Os treinos somem
    A rotina nova e a volta de uma pausa são contas do app: já nascem em `pronto`, com a proposta. */
 const pedidos = () => lista('recados').filter(r => r.tipo === 'pedido').sort(porEm), aberto = () => pedidos().filter(d => d.aberto).pop();
 const guardar = (id, campos) => gravar('recados', id, { ...loja.recados.get(id), ...campos });
-const decide = d => d?.etapa === 'pronto' && (d.resposta.pergunta || d.resposta.mudancas.length > 0); // a pessoa ainda precisa responder
+const propoe = r => r.mudancas.length > 0 || !!r.config, decide = d => d?.etapa === 'pronto' && (d.resposta.pergunta || propoe(d.resposta)); // a pessoa ainda precisa responder
 const SEM_IA = ['sem_ia', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'];
 const ERRO_IA = {
   rate_limited: 'Você chegou ao limite de uso do Claude por agora. O pedido está guardado: tente de novo mais tarde.', session_expired: 'O Claude pede que você entre de novo na sua conta. Depois, abra o app outra vez.',
@@ -527,13 +531,13 @@ async function perguntar(d, signal) {
     if (!r.falhas.length) break; recusa = r.falhas;
   }
   const { falhas, revisao, ...resto } = r;
-  return { em, nota: novoId('m'), ...resto, ...(falhas.length && { mudancas: [], resumo: '', barrada: falhas.slice(0, 4) }), revisao: revisao ? { semana: p.semana, texto: revisao } : null, avisos: p.recados.map(x => x.id), minhas: p.minhas.length > 0 };
+  return { em, nota: novoId('m'), ...resto, ...(falhas.length && { mudancas: [], config: null, resumo: '', detalhe: '', atencao: [], barrada: falhas.slice(0, 4) }), revisao: revisao ? { semana: p.semana, texto: revisao } : null, avisos: p.recados.map(x => x.id), minhas: p.minhas.length > 0 };
 }
 /* Tudo o que é salvo pode ser refeito: se a internet cair no meio, tentar de novo repete sem estragar nada. */
 async function gravarResposta({ resposta: r }) {
   for (const k of r.corridas) { const a = loja.corridas.get(k.id); if (a && (!a.km || a.km === k.km) && (!a.seg || a.seg === k.seg)) await mudar('corridas', k.id, { km: k.km, seg: k.seg, avaliacao: k.avaliacao }); }
   if (r.revisao) await gravar('semanas', String(r.revisao.semana), { revisao: r.revisao.texto, em: r.em });
-  if (!r.pergunta && !r.mudancas.length) await fecharAvisos(r);
+  if (!r.pergunta && !propoe(r)) await fecharAvisos(r);
 }
 async function fecharAvisos(r, mudou) { // conferidas: as mudanças que a pessoa fez até a hora em que o Claude leu
   if (mudou || r.minhas) await gravar('mudancas', r.nota, { em: mudou ? new Date().toISOString() : r.em, quem: r.conta ? 'app' : 'claude', texto: mudou || 'Conferi as mudanças que você fez. O plano segue assim.' });
@@ -545,13 +549,13 @@ async function mudarPlano({ id, ...d }) {
   const r = d.resposta, falta = r.mudancas.filter(m => m.depois ? !m.antes || loja.treinos.has(m.id) : loja.treinos.has(m.id)); fazendo.total = falta.length; fazendo.feito = 0;
   for (const m of falta) { await comCalma(() => m.depois ? escrever(m.id, m.depois) : apagar('treinos', m.id)); fazendo.feito++; }
   const vazio = x => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).map(k => [k, null])) : null; // o banco junta os campos de um objeto: para desfazer, os que não existiam voltam a ser nulos
-  const antes = r.config && Object.fromEntries(Object.keys(r.config).map(k => [k, loja.config[k] && vazio(r.config[k]) ? { ...vazio(r.config[k]), ...loja.config[k] } : loja.config[k] ?? null])); if (r.config) await mudarConfig(r.config);
+  const criou = !loja.config, antes = !criou && r.config && Object.fromEntries(Object.keys(r.config).map(k => [k, loja.config[k] && vazio(r.config[k]) ? { ...vazio(r.config[k]), ...loja.config[k] } : loja.config[k] ?? null])); if (r.config) await mudarConfig(r.config);
   const pedidas = r.mudancas.filter(m => !m.app), resto = r.mudancas.length - pedidas.length, texto = r.resumo || pedidas.slice(0, 3).map(m => `${(m.antes || m.depois).titulo}: ${m.depois ? comoFica({ ...m.antes, ...loja.treinos.get(m.id) }) : 'saiu do plano'}.`).join(' ');
   await fecharAvisos(r, `${texto}${resto ? ` ${encurtam(resto)} para caber nos limites.` : ''}`); await guardar(id, { aberto: false, etapa: 'pronto', erro: '', decisao: 'sim' });
-  avisar('Pronto, o plano mudou.', async () => {
+  avisar(criou ? 'Pronto, este é o seu plano.' : 'Pronto, o plano mudou.', !criou && (async () => {
     for (const m of r.mudancas) await comCalma(() => !m.antes ? apagar('treinos', m.id) : m.depois ? mudar('treinos', m.id, Object.fromEntries(Object.keys(m.depois).map(k => [k, m.antes[k]]))) : gravar('treinos', m.id, m.antes));
     if (antes) await mudarConfig(antes); await apagar('mudancas', r.nota); await guardar(id, { decisao: 'desfeita' });
-  });
+  }));
 }
 /* Uma proposta feita pelas contas do app, sem perguntar ao Claude */
 async function propor(texto, r) {
@@ -573,7 +577,7 @@ function faixaClaude() {
   const d = aberto(), r = d?.resposta; if (!d) return '';
   const [cor, icone, t, sub] = d.etapa !== 'pronto' && d.erro && fazendo?.id !== d.id ? ['sua', d.erro === 'sem_ia' ? 'espera' : 'alerta', d.erro === 'sem_ia' ? 'Pedido guardado' : d.etapa === 'lendo' ? 'O Claude não respondeu' : 'Faltou salvar uma parte', 'Toque para ver']
     : d.etapa === 'lendo' ? ['', 'gira', 'O Claude está lendo', 'Pode continuar usando o app'] : d.etapa !== 'pronto' ? ['', 'gira', d.etapa === 'mudando' ? 'Mudando o plano' : 'Salvando a avaliação', fazendo?.total > 5 ? `${fazendo.feito} de ${fazendo.total} treinos` : 'Pode continuar usando o app']
-    : r.pergunta ? ['sua', 'fala', 'O Claude tem uma pergunta', r.pergunta.texto] : r.mudancas.length ? ['sua', 'fala', r.conta ? 'Falta o seu sim' : 'O Claude propõe uma mudança', r.resumo || r.fala] : ['', 'ok', r.corridas.length ? r.corridas.length > 1 ? 'Corridas avaliadas' : 'Corrida avaliada' : 'O Claude respondeu', r.fala];
+    : r.pergunta ? ['sua', 'fala', 'O Claude tem uma pergunta', r.pergunta.texto] : propoe(r) ? ['sua', 'fala', r.conta ? 'Falta o seu sim' : 'O Claude propõe uma mudança', r.resumo || r.fala] : ['', 'ok', r.corridas.length ? r.corridas.length > 1 ? 'Corridas avaliadas' : 'Corrida avaliada' : 'O Claude respondeu', r.fala];
   return `<button class="${cor}" id="bClaude" data-a="claude">${ic(icone)}<span><strong>${t}</strong><small>${e(sub)}</small></span>${ic('indo')}</button>`;
 }
 function pintarFaixa() { const n = $('#claude'), h = faixaClaude(); if (n._h !== h) { const f = document.activeElement?.id === 'bClaude'; n.innerHTML = n._h = h; if (f) $('#bClaude')?.focus(); } }
@@ -582,25 +586,28 @@ function pintarFaixa() { const n = $('#claude'), h = faixaClaude(); if (n._h !==
 const comoFica = t => `${dataMini(t.data)}, ${fmtKm(t.km, 2)} km${partePrincipal(t)?.ritmo ? `, ${fmtFaixa(partePrincipal(t).ritmo)} por km` : ''}`;
 const bt = (a, t, b2, x = '') => `<button class="bt ${b2 ? 'b2' : ''}" data-a="${a}" ${x}>${t}</button>`;
 const campoFala = (rotulo, exemplo, botao, falta = 'Escreva a sua mensagem.') => `<div class="campo"><label for="i-fala">${rotulo}</label><textarea id="i-fala" maxlength="1000" placeholder="${exemplo}"></textarea></div><p class="erro" id="i-erro" role="alert"></p>${bt('enviar', botao, 0, `data-falta="${falta}"`)}`;
+const paragrafos = t => (t || '').split('\n').filter(Boolean).map(x => `<p>${e(x)}</p>`).join('');
 const voltarFala = () => { const x = $('#i-fala', folha); if (x) x.value = rascunho; };
 const formAvaliar = () => campoFala('Observações (opcional)', 'Senti as pernas pesadas. Posso correr na sexta?', 'Enviar para avaliação', '');
 const folhaClaude = () => {
   const c = contexto(), d = aberto(), r = d?.resposta, bloco = (titulo, x) => ({ titulo, viva: true, depois: voltarFala, html: `<section class="papel bloco">${x}</section>` });
-  if (!c.cfg) return bloco('Criar meu plano', '<p>O plano começa com algumas perguntas. Abra o projeto no Claude e escreva: “Quero criar o plano do meu app de corrida Fôlego”.</p>');
+  if (!c.cfg && !d) return bloco('Criar meu plano', `<p>Primeiro escolha a meta. Depois do seu sim, o plano aparece aqui.</p>${bt('meta', 'Criar meu plano')}`);
+  c.cfg ||= r?.config;
   if (!d) return !querMudar && temPendente(pendentes(c)) ? bloco('Avaliação', formAvaliar()) : bloco('Mudar o plano', campoFala('O que você quer mudar?', 'Posso correr na sexta em vez de quinta?', 'Enviar pedido', 'Escreva o que você quer mudar.'));
   if (d.etapa !== 'pronto' && d.erro && fazendo?.id !== d.id) return bloco(d.erro === 'sem_ia' ? 'Pedido guardado' : 'Não deu certo', d.etapa === 'lendo' ? `<p>${ERRO_IA[d.erro] || ERRO_IA.outro}</p><div class="bts">${d.erro === 'refused' ? '' : bt('tentarIA', 'Tentar de novo')}${bt('pararIA', 'Desistir', 1)}</div>` : `<p>Não deu para salvar tudo. Tente de novo: o app continua de onde parou.</p>${bt('tentarIA', 'Continuar')}`);
   if (d.etapa === 'lendo') return bloco('O Claude está lendo', `<p role="status">Pode fechar esta tela e continuar no app. O aviso aparece embaixo quando ele responder.</p><div class="bts">${bt('fechar', 'Continuar no app')}${bt('pararIA', 'Parar', 1)}</div>`);
   if (d.etapa !== 'pronto') return bloco('Salvando', '<p role="status">Pode fechar esta tela. O app termina sozinho.</p>');
-  const { corridas, faltou, mudancas, pergunta, revisao, barrada, conta } = r, sua = d.falas.filter(f => f.de === 'voce').pop()?.texto, vencida = mudancas.length > 0 && venceu(c, mudancas), falhas = mudancas.length && !vencida ? conferirProposta(c, mudancas, r.config) : [];
+  const { corridas, faltou, mudancas, pergunta, revisao, barrada, conta, atencao = [] } = r, sua = d.falas.filter(f => f.de === 'voce').pop()?.texto, vencida = mudancas.length > 0 && venceu(c, mudancas), falhas = mudancas.length && !vencida ? conferirProposta(c, mudancas, r.config) : [];
   const mais = (nome, rotulo, exemplo) => `<details><summary>${nome}</summary><div class="bloco">${campoFala(rotulo, exemplo, 'Enviar')}</div></details>`;
-  return { titulo: pergunta ? 'O Claude pergunta' : conta ? 'Como o plano fica' : 'Resposta do Claude', viva: true, depois: voltarFala, html: `${sua ? `<p class="peq">Você escreveu: ${e(sua)}</p>` : ''}${r.fala ? `<p>${e(r.fala)}</p>` : ''}
+  return { titulo: pergunta ? 'O Claude pergunta' : conta ? 'Como o plano fica' : 'Resposta do Claude', viva: true, depois: voltarFala, html: `${sua ? `<p class="peq">Você escreveu: ${e(sua)}</p>` : ''}${paragrafos(r.fala)}${r.detalhe ? `<section class="papel bloco"><h2>Como o plano fica</h2>${paragrafos(r.detalhe)}</section>` : ''}
     ${corridas.map(k => ({ ...loja.corridas.get(k.id), ...k })).filter(k => k.data).map(k => `<section class="papel bloco"><div><h2>${e(nomeCorrida(k))}</h2><p class="peq">${dataMini(k.data)}: ${fmtKm(k.km, 2)} km em ${fmtTempo(k.seg)}, ${fmtRitmo(ritmoDe(k))} por km.</p></div>${avaliacao(k.avaliacao)}${k.lida ? `<p class="peq">O Claude leu os números na imagem. Se algum estiver errado, corrija.</p>${bt('editarCorrida', 'Corrigir os números', 1, `data-id="${e(k.id)}"`)}` : ''}</section>`).join('')}
     ${faltou.map(k => loja.corridas.get(k)).filter(k => k && !k.avaliacao).map(k => `<p>A corrida de ${dataMini(k.data)} continua sem avaliação. ${k.km && k.seg ? 'Envie de novo.' : 'Abra a corrida, toque em Editar e preencha a distância e o tempo.'}</p>`).join('')}
     ${revisao ? `<section class="papel bloco"><h2>Revisão da semana ${revisao.semana}</h2><p>${e(revisao.texto)}</p></section>` : ''}
     ${barrada ? `<section class="papel bloco"><h2>O plano segue igual</h2><p>O Claude tentou, mas toda mudança passava dos limites de segurança.</p><ul class="pontos">${barrada.map(x => `<li class="at">${ic('alerta')}<span>${x.nome}. ${e(x.texto)}</span></li>`).join('')}</ul></section>` : ''}
+    ${atencao.length ? `<ul class="linhas">${atencao.map(x => `<li class="regra ruim">${ic('alerta')}<div><h3>${x.nome}</h3><p class="peq">${e(x.texto)}</p></div></li>`).join('')}</ul>` : ''}
     ${mudancas.length ? `${listaMudancas(c, r)}<ul class="linhas">${falhas.length ? falhas.slice(0, 4).map(x => `<li class="regra ruim">${ic('alerta')}<div><h3>${x.nome}: fora do limite</h3><p class="peq">${e(x.texto)}</p></div></li>`).join('') : vencida ? `<li class="regra ruim">${ic('alerta')}<div><h3>O plano mudou depois desta proposta</h3><p class="peq">Peça outra, com os dados de agora.</p></div></li>` : `<li class="regra">${ic('ok')}<div><h3>Dentro das regras de segurança</h3></div></li>`}</ul>` : ''}
     ${pergunta ? `<section class="papel bloco"><h2>${e(pergunta.texto)}</h2>${pergunta.opcoes.length ? `<div class="bts">${pergunta.opcoes.map(o => bt('responder', e(o), 1, `data-v="${e(o)}"`)).join('')}</div>` : ''}${campoFala(pergunta.opcoes.length ? 'Ou escreva a sua resposta' : 'Sua resposta', '', 'Responder', 'Escreva a sua resposta.')}</section><button class="lk" data-a="encerrar" data-v="sem resposta">Encerrar sem responder</button>`
-      : mudancas.length ? `<div class="bts">${falhas.length || vencida ? bt('outraIA', conta ? 'Refazer a conta' : 'Pedir outra proposta') : bt('sim', r.sim || 'Sim, mudar o plano')}${bt('encerrar', r.nao || 'Não mudar', 1, 'data-v="nao"')}</div>${conta ? '' : mais('Prefiro outra coisa', 'O que você prefere?', 'Pode ser na sexta?')}`
+      : propoe(r) ? `<div class="bts">${falhas.length || vencida ? bt('outraIA', conta ? 'Refazer a conta' : 'Pedir outra proposta') : bt('sim', r.sim || 'Sim, mudar o plano')}${bt('encerrar', r.nao || 'Não mudar', 1, 'data-v="nao"')}</div>${conta ? r.meta && !falhas.length && !vencida ? '<button class="lk" data-a="outraIA">Mudar a distância, o tempo ou a data</button>' : '' : mais('Prefiro outra coisa', 'O que você prefere?', 'Pode ser na sexta?')}`
       : `<div class="bts">${bt('fechar', 'Entendi')}</div>${mais('Responder', 'Sua mensagem', '')}`}` };
 };
 const encurtam = n => n === 1 ? 'Mais um treino encurta' : `Mais ${n} treinos encurtam`; // os que o app encolheu nas semanas seguintes
@@ -629,13 +636,55 @@ const blocoBanco = () => {
 let livres = null;
 const folhaAjustes = () => {
   const g = loja.config;
-  return { titulo: 'Ajustes', html: `${g ? `<section class="papel bloco"><h2>Prova</h2><p><strong>${e(g.prova.nome)}</strong>, ${dataLonga(g.prova.data)} de ${dt(g.prova.data).getFullYear()}${g.prova.metaSeg ? `. Meta: ${horas(g.prova.metaSeg)}` : ''}.</p><p class="peq">Para trocar a prova ou a meta, fale com o Claude.</p></section>
+  return { titulo: 'Ajustes', html: `${g ? `<section class="papel bloco"><h2>Meta</h2><p><strong>${e(g.prova.nome)}${g.prova.metaSeg ? ` em ${fmtMeta(g.prova.metaSeg)}` : ''}</strong>, ${dataLonga(g.prova.data)} de ${dt(g.prova.data).getFullYear()}.</p>${g.status === 'ativo' ? '<button class="bt b2" data-a="meta">Trocar a meta</button>' : ''}</section>
     <section class="bloco"><div><h2>Dias livres para correr</h2><p class="peq">Sua rotina mudou? Marque os novos dias e veja como o plano fica. Nada muda sem o seu sim.</p></div>
-      <div class="opcoes dias">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label><input type="checkbox" name="livre" value="${d}" ${livres.includes(d) ? 'checked' : ''} aria-label="${DIAS[d]}"><span>${DIAS3[d]}</span></label>`).join('')}</div>
+      ${escolherDias('livre', livres)}
       <button class="bt" id="bLivres" data-a="rotina" disabled>Ver como o plano fica</button></section>
     ${g.status === 'ativo' ? `<section class="bloco"><div><h2>Pausar o plano</h2><p class="peq">Para férias, doença ou lesão.</p></div><button class="bt b2" data-a="abrirPausa">Pausar</button></section>` : ''}` : ''}
     ${demo ? '' : blocoBanco()}` };
 };
+
+/* ---------- meta nova ---------- */
+const DISTANCIAS = [['5', '5 km'], ['10', '10 km'], ['21.1', 'Meia'], ['42.2', 'Maratona'], ['outra', 'Outra']], TEMPOS = { 5: '25:00', 10: '50:00', 21.1: '1:55:00', 42.2: '4:00:00' };
+let alvo = null; // o que está no formulário: { dist, km, tempo, quando, data, nome }, e para criar o plano também { dias, semana, longa, tempoLonga }
+function alvoDeAgora() {
+  if (!loja.config) return { dist: '10', km: '', tempo: '', quando: 'app', data: '', nome: '', dias: [], semana: '', longa: '', tempoLonga: '' };
+  const p = loja.config.prova, dist = DISTANCIAS.some(x => x[0] === String(p.km)) ? String(p.km) : 'outra';
+  return { dist, km: dist === 'outra' ? fmtKm(p.km, 2) : '', tempo: p.metaSeg ? fmtTempo(p.metaSeg) : '', quando: p.data > soma(hoje(), 28) ? 'mesma' : 'app', data: '', nome: '' };
+}
+const kmDoAlvo = () => alvo.dist === 'outra' ? lerKm(alvo.km) : +alvo.dist;
+const escolherDias = (nome, dias) => `<div class="opcoes dias">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label><input type="checkbox" name="${nome}" value="${d}" ${dias.includes(d) ? 'checked' : ''} aria-label="${DIAS[d]}"><span>${DIAS3[d]}</span></label>`).join('')}</div>`;
+const folhaMeta = () => {
+  const g = loja.config, atual = g && g.prova.data > soma(hoje(), 28) ? g.prova.data : '';
+  return { titulo: !g ? 'Criar meu plano' : g.prova.data < hoje() ? 'Escolher a meta' : 'Trocar a meta', depois: pintarAlvo, html: `<form id="a-form" novalidate style="display:grid;gap:24px">
+    <fieldset><legend>Distância</legend>${opcoes('dist', DISTANCIAS, alvo.dist)}</fieldset>
+    <div class="campo" id="a-outra"><label for="a-km">Quantos km?</label><input type="text" id="a-km" inputmode="decimal" autocomplete="off" value="${e(alvo.km)}" placeholder="15"></div>
+    <div class="campo"><label for="a-tempo">Em quanto tempo? (opcional)</label><input type="text" id="a-tempo" inputmode="numeric" autocomplete="off" data-tempo value="${e(alvo.tempo)}"><p class="peq" id="a-conta" aria-live="polite"></p></div>
+    <fieldset><legend>Quando?</legend>${opcoes('quando', [...(atual ? [['mesma', dataLonga(atual)]] : []), ['app', 'Sem data'], ['outra', atual ? 'Outra data' : 'Tenho uma data']], alvo.quando)}<p class="peq" id="a-app" style="margin-top:8px">O app escolhe a primeira data em que dá para chegar bem.</p></fieldset>
+    <div id="a-data" style="display:grid;gap:20px"><div class="campo"><label for="a-dia">Dia da prova</label><input type="date" id="a-dia" value="${e(alvo.data)}" min="${soma(hoje(), 21)}" max="${soma(hoje(), 364)}"></div><div class="campo"><label for="a-nome">Nome da prova (opcional)</label><input type="text" id="a-nome" maxlength="60" autocomplete="off" value="${e(alvo.nome)}"></div></div>
+    ${g ? '' : `<fieldset><legend>Em que dias você pode correr?</legend><div style="margin-top:8px">${escolherDias('livreA', alvo.dias)}</div></fieldset>
+    <div class="campo"><label for="a-semana">Quantos km você corre por semana hoje?</label><input type="text" id="a-semana" inputmode="decimal" autocomplete="off" value="${e(alvo.semana)}" placeholder="0, se está parado"></div>
+    <fieldset><legend>Sua corrida mais longa do último mês</legend><div class="lado" style="margin-top:8px"><div class="campo"><label for="a-longa">Distância (km)</label><input type="text" id="a-longa" inputmode="decimal" autocomplete="off" value="${e(alvo.longa)}" placeholder="5"></div><div class="campo"><label for="a-tempoLonga">Tempo (opcional)</label><input type="text" id="a-tempoLonga" inputmode="numeric" autocomplete="off" data-tempo value="${e(alvo.tempoLonga)}" placeholder="35:00"></div></div></fieldset>
+    <p class="peq">Com dor ou algum problema de saúde, fale com um médico antes de começar.</p>`}
+    <p class="erro" id="a-erro" role="alert"></p><button class="bt" type="submit">Ver como o plano fica</button></form>` };
+};
+/* De onde o plano parte: o que está no app ou, para quem ainda não tem plano, o que a pessoa contou no formulário */
+function comecoDoAlvo() {
+  const c = contexto(), km = lerKm(alvo.longa), seg = lerTempo(alvo.tempoLonga); if (c.cfg) return c;
+  if (km) c.corridas.push({ id: 'contada', data: soma(c.hoje, -1), km, seg }); return { ...c, cfg: planoNovo(contexto(), emOrdem(alvo.dias), lerKm(alvo.semana) || 0, km || 0) };
+}
+function pintarAlvo() {
+  const g = $('#a-form', folha), km = kmDoAlvo(), seg = km && lerMeta(alvo.tempo, km), p = km && preverProva(comecoDoAlvo(), km); $('#a-outra', g).hidden = alvo.dist !== 'outra'; $('#a-data', g).hidden = alvo.quando !== 'outra'; $('#a-app', g).hidden = alvo.quando !== 'app'; $('#a-erro', g).textContent = '';
+  $('#a-tempo', g).placeholder = TEMPOS[alvo.dist] || '1:15:00';
+  $('#a-conta', g).textContent = [seg && `${fmtMeta(seg)}: ${fmtRitmo(seg / km)} por km.`, p && `Hoje você faria em cerca de ${fmtMeta(Math.round(p.seg / 60) * 60)}.`].filter(Boolean).join(' ');
+}
+function verMeta() {
+  const c = comecoDoAlvo(), criar = !loja.config, prova = c.cfg.prova || {}, km = kmDoAlvo(), metaSeg = km ? lerMeta(alvo.tempo, km) : null, data = { mesma: prova.data, outra: alvo.data }[alvo.quando] || null, igualzinha = km === prova.km && metaSeg === (prova.metaSeg || null) && data === prova.data;
+  let erro = !km || km < 3 || km > 42.2 ? 'Escolha uma distância de 3 a 42,2 km.' : alvo.tempo && !metaSeg ? `Confira o tempo. Exemplo: ${TEMPOS[alvo.dist] || '1:15:00'}.` : alvo.quando === 'outra' && !data ? 'Escolha o dia da prova.' : data > soma(c.hoje, 364) ? 'Escolha um dia em até um ano.' : criar && alvo.dias.length < 2 ? 'Marque pelo menos dois dias para correr.' : criar && alvo.semana.trim() && !lerKm(alvo.semana) && +alvo.semana !== 0 ? 'Confira os km por semana. Exemplo: 12.' : criar && lerKm(alvo.semana) && !lerKm(alvo.longa) ? 'Conte a sua corrida mais longa do último mês.' : igualzinha ? 'Esta já é a sua meta. Mude a distância, o tempo ou a data.' : '';
+  const r = erro ? null : novaMeta(c, { km, metaSeg, data, nome: alvo.quando === 'outra' ? alvo.nome.trim() : alvo.quando === 'mesma' && km === prova.km ? prova.nome : '' }); if (r?.cedo) erro = `Muito perto para montar um plano. Escolha ${dataLonga(r.cedo)} ou depois.`;
+  $('#a-erro', folha).textContent = erro; if (erro) return;
+  propor(`Quero ${criar ? 'criar o plano' : 'trocar a meta'}: ${nomeProva(km).toLowerCase()}${metaSeg ? ` em ${fmtMeta(metaSeg)}` : ''}`, { refazer: 'meta', meta: { ...alvo }, sim: criar ? 'Sim, criar o plano' : 'Sim, trocar a meta', nao: criar ? 'Agora não' : 'Não trocar', mudancas: r.mudancas, config: criar ? { ...c.cfg, ...r.config } : r.config, ...contarMeta(c, r, !!data) });
+}
 
 /* ---------- ações ---------- */
 const armar = (b, txt) => { if (b._armado) return true; b._armado = true; b.textContent = txt; setTimeout(() => { if (b.isConnected) { b._armado = false; b.textContent = 'Excluir'; } }, 4000); return false; };
@@ -679,28 +728,28 @@ const acoes = {
   enviar: b => { const x = rascunho.trim(); if (!x && b.dataset.falta) $('#i-erro', folha).textContent = b.dataset.falta; else enviarAoClaude(x); },
   responder: b => enviarAoClaude(b.dataset.v), ajuste: () => enviarAoClaude(''),
   sim: async () => {
-    const { id, resposta: r } = aberto(), c = contexto(); if (venceu(c, r.mudancas) || conferirProposta(c, r.mudancas, r.config).length) return pintarFolha();
-    const salvou = adiantar(id, { etapa: 'mudando' }); fechar(); if (r.config?.status) irPara('hoje'); if (await salvou) processar(id);
+    const { id, resposta: r } = aberto(), c = contexto(); c.cfg ||= r.config; if (venceu(c, r.mudancas) || conferirProposta(c, r.mudancas, r.config).length) return pintarFolha();
+    const salvou = adiantar(id, { etapa: 'mudando' }); fechar(); if (r.config?.status) irPara('hoje'); else if (r.config?.prova) irPara('plano'); if (await salvou) processar(id);
   },
   encerrar: async b => { const { id, resposta: r } = aberto(), v = b.dataset.v, salvou = adiantar(id, { aberto: false, decisao: v }, v === 'nao' && 'O plano segue como estava.'); fechar(); if (await salvou && !r.conta) tentarSalvar(() => fecharAvisos(r)); },
-  outraIA: async () => { const { id, resposta: r } = aberto(); if (!r.conta) return enviarAoClaude('Faça outra proposta, com os dados de agora.'); livres = r.config.diasLivres || livres; if (await adiantar(id, { aberto: false, decisao: 'refeita' })) acoes[r.refazer](); },
+  outraIA: async () => { const { id, resposta: r } = aberto(); if (!r.conta) return enviarAoClaude('Faça outra proposta, com os dados de agora.'); livres = r.config.diasLivres || livres; if (await adiantar(id, { aberto: false, decisao: 'refeita' })) acoes[r.refazer](r.meta); },
+  meta: x => { alvo = x?.dist ? { ...x } : alvoDeAgora(); abrir(folhaMeta, pilha[pilha.length - 1] === folhaClaude); },
   tentarIA: () => { const { id } = aberto(); fechar(); processar(id); },
   pararIA: () => { const { id, falas } = aberto(), ultima = falas[falas.length - 1]; if (fazendo?.id === id) cortar(); if (ultima?.de === 'voce') rascunho = ultima.texto; adiantar(id, { aberto: false, decisao: 'parou' }); fechar(); },
   abrirPausa: () => abrir(folhaPausa),
   pausar: b => { const v = b.dataset.v; fechar(); est.aba = 'hoje'; est.dia = hoje(); tentarSalvar(async () => { await mudarConfig({ status: 'parado', pausa: { motivo: v, desde: hoje(), onde: '' } }); await recado('pausa', `Pausei o plano em ${dataMini(hoje())}: ${PAUSAS[v]}`); }); desenhar(); },
   voltar: () => {
-    const c = contexto(), r = voltaDaPausa(c), g = c.cfg, dias = `${r.parado} ${r.parado === 1 ? 'dia' : 'dias'}`, avisos = lista('recados').filter(x => x.aberto && ['pausa', 'volta', 'dor'].includes(x.tipo)).map(x => x.id);
+    const c = contexto(), r = voltar(c), g = c.cfg, dias = `${r.parado} ${r.parado === 1 ? 'dia' : 'dias'}`, avisos = lista('recados').filter(x => x.aberto && ['pausa', 'volta', 'dor'].includes(x.tipo)).map(x => x.id);
     if (!r.mudancas.length) return tentarSalvar(async () => { await mudarConfig(r.config); for (const a of avisos) await mudar('recados', a, { aberto: false }); }, 'O plano voltou.');
     const novo = { ...c, cfg: { ...g, ...r.config }, treinos: aplicar(c.treinos, r.mudancas) }, primeira = r.voltando ? fmtKm(kmPlanejado(novo, r.config.base.de)) : '';
     propor('Já posso voltar a correr', { refazer: 'voltar', avisos, sim: 'Sim, voltar assim', nao: 'Ainda não', mudancas: r.mudancas, config: r.config, resumo: r.voltando ? `Volta de ${dias} parado: ${r.voltando === 1 ? 'uma semana leve' : `${r.voltando} semanas leves`} e o plano continua.` : `Volta de ${dias} parado: o plano segue de onde estava.`,
-      fala: r.voltando ? `Você ficou ${dias} sem correr. A volta é aos poucos: ${r.voltando === 1 ? 'uma semana só' : `${r.voltando} semanas`} com corridas leves, começando por ${primeira} km. Depois o plano continua de onde parou.${r.adiou ? ` Com isso, a data da ${g.prova.nome.toLowerCase()} passa de ${dataLonga(g.prova.data)} para ${dataLonga(r.config.prova.data)}.` : ''}` : `Você ficou ${dias} sem correr, e isso não tira a sua forma. O plano segue de onde está, e o que passou fica como perdido.` });
+      fala: r.voltando ? `Você ficou ${dias} sem correr. A volta é aos poucos: ${r.voltando === 1 ? 'uma semana só' : `${r.voltando} semanas`} com corridas leves, começando por ${primeira} km. ${r.refeito ? `Depois o app monta o plano de novo até a meta: ${r.refeito.semanas} semanas, chegando a ${fmtKm(r.refeito.ate)} km por semana.` : 'Depois o plano continua de onde parou.'}${r.adiou ? ` Com isso, a data da meta passa de ${dataLonga(g.prova.data)} para ${dataLonga(r.config.prova.data)}.` : ''}` : `Você ficou ${dias} sem correr, e isso não tira a sua forma. O plano segue de onde está, e o que passou fica como perdido.` });
   },
   despausar: () => tentarSalvar(async () => { await mudarConfig({ status: 'ativo', pausa: null }); for (const r of lista('recados')) if (['pausa', 'volta', 'dor'].includes(r.tipo) && r.aberto) await apagar('recados', r.id); if (loja.dias.get(hoje())?.dor?.forca === 'forte') await apagar('dias', hoje()); }, 'O plano voltou.'),
   rotina: () => {
-    const d = [...livres].sort((a, b) => (a || 7) - (b || 7)), c = contexto(), r = novaRotina(c, d), nomes = d.map(x => DIAS[x]), quais = `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
+    const c = contexto(), r = novaRotina(c, emOrdem(livres));
     if (!r.mudancas.length) { fechar(); return tentarSalvar(() => mudarConfig(r.config), 'Dias salvos. Nenhum treino precisou mudar.'); }
-    propor(`Minha rotina mudou. Agora posso correr em: ${quais}`, { refazer: 'rotina', mudancas: r.mudancas, config: r.config, resumo: `Rotina nova: ${quais}.`,
-      fala: `Os treinos passam para ${quais}, a partir de ${dataLonga(diasSemana(c, r.desde)[0])}. ${r.sairam ? `Como sobram menos dias, ${r.sairam === 1 ? 'uma corrida leve sai' : `${r.sairam} corridas leves saem`} do plano, e algumas das outras encolhem para caber nos limites.` : 'O km de cada semana não muda.'}` });
+    propor(`Minha rotina mudou. Agora posso correr em: ${osDias(livres)}`, { refazer: 'rotina', mudancas: r.mudancas, config: r.config, ...contarRotina(c, r) });
   },
   baixarCopia: async b => {
     b.disabled = true; b.textContent = 'Preparando…';
@@ -720,6 +769,7 @@ document.addEventListener('submit', async ev => {
   ev.preventDefault();
   if (ev.target.id === 'r-form') return salvarReg();
   if (ev.target.id === 'm-form') return salvarMal();
+  if (ev.target.id === 'a-form') return verMeta();
   if (ev.target.id !== 'e-form') return;
   lerEd(); const t = treinoEd(), er = $('#e-erro', folha), dentro = t && semanaDe(contexto(), t.data) >= 1 && semanaDe(contexto(), t.data) <= loja.config.semanas;
   er.textContent = !t ? 'Preencha o dia e a distância.' : t.data < hoje() ? 'Escolha hoje ou um dia depois.' : !dentro ? 'Este dia fica fora das semanas do plano.' : ''; if (er.textContent) return;
@@ -737,6 +787,7 @@ folha.addEventListener('input', ev => {
     lerReg(); $('#r-conta', folha).textContent = contaRitmo(); $('#r-dor', folha).hidden = reg.doeu !== 'sim'; $('#r-erro', folha).textContent = '';
     if (x.id === 'r-treino' && reg.treinoId) { const t = loja.treinos.get(reg.treinoId); if (t && t.data <= hoje()) { $('#r-data', folha).value = reg.data = t.data; guardarReg(); } }
   } else if (x.closest('#m-form')) { mal.motivo = x.form.elements.motivo?.value ?? mal.motivo; $('#m-dor', folha).hidden = mal.motivo !== 'dor'; $('#m-erro', folha).textContent = ''; }
+  else if (x.closest('#a-form')) { const g = x.form.elements; alvo = { dist: g.dist.value, quando: g.quando.value, km: g['a-km'].value, tempo: g['a-tempo'].value, data: g['a-dia'].value, nome: g['a-nome'].value, ...(g['a-semana'] && { dias: [...folha.querySelectorAll('[name=livreA]:checked')].map(i => +i.value), semana: g['a-semana'].value, longa: g['a-longa'].value, tempoLonga: g['a-tempoLonga'].value }) }; pintarAlvo(); }
   else if (x.id === 'i-fala') { rascunho = x.value; $('#i-erro', folha).textContent = ''; }
   else if (x.name === 'livre') { livres = [...folha.querySelectorAll('[name=livre]:checked')].map(i => +i.value); const o = loja.config.diasLivres; $('#bLivres', folha).disabled = livres.length < 2 || (livres.length === o.length && livres.every(d => o.includes(d))); }
 });

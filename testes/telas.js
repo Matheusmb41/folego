@@ -1,7 +1,7 @@
 /* Passa por todas as telas com os dados de exemplo: nada cortado, nenhum erro, e cada formulário faz o que diz.
    node testes/telas.js        (as fotos ficam na pasta temporária, em folego-fotos) */
 const assert = require('assert/strict'), fs = require('fs'), path = require('path');
-const { rodar, clicar, marcar, texto, folha, dados } = require('./ver');
+const { rodar, exemplo, clicar, marcar, texto, folha, dados } = require('./ver'), { soma } = require('../regras.js');
 const ABAS = ['hoje', 'plano', 'corridas', 'evolucao'], FOLHAS = { registrar: '#a-mais', ajustes: '#bAjustes' };
 
 /* ---------- nada sai da tela ---------- */
@@ -9,6 +9,7 @@ const aspecto = (nome, op) => [`${nome}: nada cortado`, op, async (p, { foto, so
   for (const a of ABAS) { await clicar(p, `#a-${a}`); assert.equal(await sobra(), 0, a); await foto(`${nome}-${a}`); }
   for (const [n, s] of Object.entries(FOLHAS)) { await clicar(p, s); assert.equal(await sobra(), 0, n); await foto(`${nome}-${n}`); await clicar(p, '#folha [data-a=fechar]'); }
   if (await p.locator('#c-c-1217').count() || !op.data) { await clicar(p, '#a-corridas'); await clicar(p, '#c-c-1217'); assert.equal(await sobra(), 0, 'corrida'); await foto(`${nome}-corrida`); await clicar(p, '#folha [data-a=fechar]'); }
+  await clicar(p, '#a-plano'); if (await p.locator('#tela [data-a=meta]').count()) { await clicar(p, '#tela [data-a=meta]'); await marcar(p, 'dist', 'outra'); await marcar(p, 'quando', 'outra'); assert.equal(await sobra(), 0, 'meta'); await foto(`${nome}-meta`); await clicar(p, '#folha [data-a=fechar]'); }
 }];
 
 const casos = [
@@ -20,6 +21,18 @@ const casos = [
     await p.evaluate(t => window.teste.gravar('recados/p1', { tipo: 'pedido', texto: 'Pedi ao Claude: x', data: '2026-12-26', em: '2026-12-26T12:00:00Z', aberto: true, etapa: 'pronto', erro: '', falas: [{ de: 'voce', texto: 'Quinta à noite não dá.' }], resposta: { em: '2026-12-26T12:00:00Z', nota: 'm-1', fala: 'Dá para ajustar.', pergunta: { texto: t, opcoes: ['Quinta de manhã, antes do trabalho', 'Trocar com o fim de semana', 'Tanto faz'] }, corridas: [], faltou: [], mudancas: [], resumo: '', revisao: null, avisos: [], minhas: false } }), longa);
     await p.waitForTimeout(200); for (const a of ABAS) { await clicar(p, `#a-${a}`); assert.equal(await p.evaluate(() => { const b = document.querySelector('#bClaude'), t = document.querySelector('#abas').getBoundingClientRect(), r = b.getBoundingClientRect(); return r.right <= innerWidth && Math.abs(r.bottom - t.top) < 1 && b.scrollWidth <= b.clientWidth; }), true, a); } await foto(`faixa-${op.w}`);
     await clicar(p, '#bClaude'); assert.equal(await sobra(), 0); assert.match(await folha(p), /Quinta de manhã, antes do trabalho/); await foto(`pergunta-${op.w}`);
+  }]),
+  /* o gráfico das semanas: com o plano curto ou longo, no começo ou no fim, os números não saem da tela nem se cobrem */
+  ...[320, 390].map(w => [`semanas do plano em ${w}: nada cortado`, { w }, async (p, { sobra }) => {
+    const g = exemplo()['app/config']; await clicar(p, '#a-plano');
+    for (const semanas of [46, 16, 24, 26]) for (const nesta of [1, 12, semanas - 1, semanas]) { // o plano também encurta com uma das últimas semanas aberta
+      const inicio = soma('2026-12-21', 7 - 7 * nesta); await p.evaluate(c => window.teste.gravar('app/config', c), { ...g, inicio, semanas, prova: { ...g.prova, data: soma(inicio, semanas * 7 - 1) } }); await p.waitForTimeout(60);
+      for (const s of ['#a-plano', `#s-${semanas}`]) { // a semana de hoje e a última
+        await p.evaluate(x => document.querySelector(x).click(), s); await p.waitForTimeout(30);
+        const cobre = await p.evaluate(() => { const l = [...document.querySelectorAll('.raias .n b')].map(b => [b.innerText, b.getBoundingClientRect()]); return l.filter(([, r], i) => i && r.left < l[i - 1][1].right - 1 || r.left < -1 || r.right > innerWidth + 3).map(x => x[0]); });
+        assert.deepEqual([await sobra(), cobre], [0, []], `${semanas} semanas, na ${nesta}, ${s}`);
+      }
+    }
   }]),
   ['registrar: cobra o que falta e escreve o tempo sozinho', {}, async p => {
     await clicar(p, '[data-a=estouBem]'); await clicar(p, '.peito [data-a=registrar]'); await clicar(p, '#r-form button[type=submit]'); assert.notEqual(await p.textContent('#r-erro'), '');

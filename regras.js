@@ -34,6 +34,7 @@ const fmtTempo = s => {
 };
 const fmtRitmo = s => fmtTempo(s);
 const horas = s => `${Math.floor(s / 3600)}h${doisDig(Math.round(s % 3600 / 60))}`;
+const fmtMeta = s => s % 60 ? fmtTempo(s) : s >= 3600 ? horas(s) : `${s / 60} min`; // 1h55, 48 min ou 24:30
 const fmtFaixa = r => !r ? '' : r[0] === r[1] ? fmtRitmo(r[0]) : `${fmtRitmo(r[0])} a ${fmtRitmo(r[1])}`;
 const lerKm = t => { const n = parseFloat(String(t).replace(/\s/g, '').replace(',', '.')); return n > 0 && n < 200 ? n : null; };
 /* "4530" vira 45:30 e "13530" vira 1:35:30: o teclado de números do iPhone não tem dois-pontos */
@@ -154,4 +155,4 @@ function preverProva(ctx, km) {
     .sort((a, b) => a.seg - b.seg)[0] || null;
 }
 
-if (typeof module !== 'undefined') module.exports = { TIPOS, SENT, FORCA, DIAS, DIAS3, iso, dt, soma, difDias, diaSem, cap, horas, fmtKm, fmtTempo, fmtRitmo, fmtFaixa, lerKm, lerTempo, mascaraTempo, kmParte, segTreino, partePrincipal, ritmoDe, ajustarPartes, semanaDe, diasSemana, somaKm, kmPlanejado, kmFeito, semanaLeve, cargaSemana, naBase, conferir, noDia, conferirMudanca, preverProva, dataCurta, dataMini, dataLonga, intervalo };
+if (typeof module !== 'undefined') module.exports = { TIPOS, SENT, FORCA, DIAS, DIAS3, iso, dt, soma, difDias, diaSem, cap, horas, fmtMeta, alivio, maiorAntes, fmtKm, fmtTempo, fmtRitmo, fmtFaixa, lerKm, lerTempo, mascaraTempo, kmParte, segTreino, partePrincipal, ritmoDe, ajustarPartes, semanaDe, diasSemana, somaKm, kmPlanejado, kmFeito, semanaLeve, cargaSemana, naBase, conferir, noDia, conferirMudanca, preverProva, dataCurta, dataMini, dataLonga, intervalo };

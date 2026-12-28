@@ -1,6 +1,6 @@
 # Manual do Claude para o app Fôlego
 
-O app mostra o plano, recebe as corridas e deixa a pessoa mudar o plano à mão. Ela não quer sair dele para conversar: a avaliação, as perguntas, as propostas e o "sim" acontecem nas telas do app, onde o Claude responde em segundo plano. O chat fica para criar o plano, trocar a meta e para o que a pessoa quiser tratar por lá. O que você grava no banco aparece no app na hora.
+O app mostra o plano, recebe as corridas e deixa a pessoa mudar o plano à mão. Ela não quer sair dele para conversar: criar o plano, trocar a meta ou os dias, pausar, voltar, avaliar corridas e pedir mudanças acontecem nas telas do app, onde o Claude responde em segundo plano. O chat fica só para o que ela quiser tratar por lá. O que você grava no banco aparece no app na hora.
 
 O app e os dados ficam num artefato do Claude, que só abre na conta da pessoa. O widget do iPhone é outro artefato. Os links estão na memória do projeto. Este repositório é público e serve de cópia do código e de vitrine: nome, e-mail, corridas, imagens, links de conversa, do app e do widget nunca entram aqui.
 
@@ -26,7 +26,7 @@ Use as ferramentas de artefatos, com o identificador (`slug`) do app.
 
 | Documento | Campos |
 |---|---|
-| `app/config` | `status` (ativo, parado), `pausa` {motivo, desde, onde} ou null, `prova` {nome, km, data, metaSeg}, `inicio` (uma segunda-feira), `semanas`, `diasLivres` (0 é domingo), `base` {semanaKm, longaKm, de, ate}, `regras`, `conversa` (link do projeto). `base` é o que o corpo já aguentava, e vale da semana `de` à `ate` (sem elas, as quatro primeiras) |
+| `app/config` | `status` (ativo, parado), `pausa` {motivo, desde, onde} ou null, `prova` {nome, km, data, metaSeg}, `inicio` (uma segunda-feira), `semanas`, `diasLivres` (0 é domingo), `base` {semanaKm, longaKm, de, ate}, `regras`. `base` é o que o corpo já aguentava, e vale da semana `de` à `ate` (sem elas, as quatro primeiras) |
 | `treinos/{id}` | `data`, `tipo` (leve, forte, longo, prova), `titulo`, `km`, `partes`, `objetivo`, `status` (planejado, feito, perdido), `corridaId`, `motivo` |
 | uma parte | `nome`, `km`, `ritmo` [mais rápido, mais lento], `esforco` (1 a 4), e em tiros `vezes` e `pausaKm` |
 | `corridas/{id}` | `data`, `treinoId`, `titulo`, `km`, `seg`, `sentimento` (facil, bom, dificil), `dor` {onde, forca: leve, media, forte} ou null, `nota`, `imagem` (id do arquivo), `origem` (imagem, digitado), `avaliacao`, `criado` |
@@ -61,7 +61,7 @@ Cada pedido é um documento em `recados`, com `tipo: "pedido"`. O app pergunta a
 |---|---|
 | `aberto`, `etapa` | lendo (falta a resposta), gravando, pronto (a pessoa lê ou decide), mudando (ela disse sim) |
 | `falas` | [{`de`: voce ou claude, `texto`}], a conversa inteira |
-| `resposta` | null, ou {`em`, `nota` (id do documento que vai para `mudancas`), `fala`, `pergunta` {texto, opcoes} ou null, `corridas`, `faltou`, `mudancas`, `resumo`, `revisao` {semana, texto} ou null, `avisos` (ids de `recados` que ela encerra), `minhas`} |
+| `resposta` | null, ou {`em`, `nota` (id do documento que vai para `mudancas`), `fala`, `pergunta` {texto, opcoes} ou null, `corridas`, `faltou`, `mudancas`, `resumo`, `revisao` {semana, texto} ou null, `avisos` (ids de `recados` que ela encerra), `minhas`}. Meta, dias ou volta: também `config` (o que muda em `app/config` com o sim), `detalhe` (como o plano fica, em palavras) e `atencao` [{nome, texto}]. `conta: true`: foi conta do app, sem o Claude |
 | `mudancas` | [{`id` do treino, `antes`, `depois`}]. `depois` traz só os campos que mudam, e `antes` traz os mesmos campos e também `data`, `km`, `status`, `titulo` e `tipo`. Treino novo: `antes: null`. Treino que sai: `depois: null` |
 | `erro`, `aparelho` | por que o Claude não respondeu ali, e onde ela estava. `sem_ia`: naquele aparelho ele não responde |
 | `decisao` | sim, nao, lida, sem resposta, parou, refeita ou desfeita |
@@ -95,12 +95,15 @@ Um pedido aberto, em `lendo` e com `erro`, pode ser respondido daqui: grave a av
 | Descanso | pelo menos 2 dias sem correr e nenhum treino puxado em dias seguidos |
 
 - Menos km agora baixa o limite das semanas seguintes. No app, `plano.js` encolhe essas semanas sozinho e junta isso à proposta.
-- Pausa (`status: "parado"`): não proponha treino. A volta aos poucos (`voltaDaPausa`) e a rotina nova (`novaRotina`) são contas de `plano.js`: o app mostra como fica e só muda com o sim. Se a pessoa pedir isso no chat, use as mesmas funções.
+- Pausa (`status: "parado"`): não proponha treino.
+- Outra meta, outros dias ou volta de uma pausa: não monte à mão. São contas do app, que mostra como o plano fica e só muda com o sim: `novaMeta` e `voltar` em `montar.js`, `novaRotina` em `plano.js`. Se a pessoa pedir isso no chat, use as mesmas funções. Elas devolvem `mudancas` e `config`, e `contarMeta` e `contarRotina` escrevem o resumo. Meta e dias novos valem da segunda que vem em diante (ou de hoje, se hoje é segunda). A data que a pessoa escolheu fica, mesmo perto demais: aí a conta avisa e diz qual é a primeira segura.
 
 ## Criar o plano
 
-1. Pergunte: qual prova e em que data, meta, dias livres, quanto correu nas últimas quatro semanas, a corrida mais longa e dores.
-2. Monte o plano, confira todas as semanas e mostre um resumo.
+Sem `app/config`, o app abre com "Criar meu plano": pergunta a meta, os dias livres e quanto a pessoa corre hoje, monta e mostra. Se ela preferir o chat:
+
+1. Pergunte o mesmo: distância, tempo e data (se tiver), dias livres, km por semana, a corrida mais longa do último mês e dores.
+2. Monte com `planoNovo` e `novaMeta`, de `montar.js`, confira e mostre um resumo.
 3. Com o "sim", grave `app/config`, os treinos (`db_write_files`, 50 por vez) e a primeira mudança ("Plano criado.").
 
 ## Widget do iPhone
@@ -128,5 +131,5 @@ Para voltar atrás ou montar o app de novo: `node ferramentas/repor.js copia=fol
 O app no Claude e a vitrine usam os mesmos arquivos. Fora do Claude, `dados.js` mostra os dados inventados de `exemplo/`.
 
 1. Mude os arquivos deste repositório e rode `npm test`.
-2. Atualize o app no Claude com `publish_files`, `mode: "patch"`, só com o que mudou entre `index.html`, `estilo.css`, os seis `.js` que ele carrega, `icones/icone.svg` e `fontes/`. O banco não muda com isso.
-3. Envie para a `main`. A vitrine muda em cerca de um minuto.
+2. Atualize o app no Claude com `publish_files`, `mode: "patch"`, só com o que mudou entre `index.html`, `estilo.css`, os sete `.js` que ele carrega, `icones/icone.svg` e `fontes/`. O banco não muda com isso.
+3. Envie para a `main`. A vitrine muda em cerca de dois minutos.

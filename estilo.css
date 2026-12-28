@@ -91,8 +91,14 @@ svg.gira{animation:gira 1.1s linear infinite}
 .raia .n b{font-weight:600}
 .raias.curtas .raia{height:80px}
 .raias.estreitas .raia{height:170px;border-left-width:1px}
-.raias.estreitas .raia .n{height:34px;font-size:17px;border-top-width:3px;padding-top:7px}
+.raias.estreitas .raia .n{display:flex;justify-content:center;align-items:flex-start;height:34px;font-size:17px;border-top-width:3px;padding-top:7px}
 .raias.estreitas .raia .km{font-size:17px}
+/* num plano longo o número é mais largo que a raia: sobra igual dos dois lados e, nas pontas, só para dentro */
+.raias.estreitas{overflow-x:clip}
+.raias.estreitas .n b{flex:none}
+.raias.estreitas .raia:last-child{direction:rtl}
+.raias.estreitas :is(.raia:first-child,.raia:last-child) .n{justify-content:safe center}
+.raias.estreitas :is(.raia:first-child,.raia:last-child) .km{align-self:safe center}
 .xadrez{position:absolute;top:0;left:0;right:0;height:16px;background:repeating-conic-gradient(#fff 0 25%,transparent 0 50%) 0 0/8px 8px}
 
 /* ---------- número de peito ---------- */

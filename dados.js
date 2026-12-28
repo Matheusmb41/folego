@@ -92,7 +92,7 @@ const gravar = (col, id, dados) => naFila(() => doc(col, id).set(dados), () => l
 /* troca só os campos dados, num documento que existe */
 const mudar = (col, id, campos) => naFila(() => doc(col, id).update(campos), () => loja[col].set(id, { ...loja[col].get(id), ...campos }));
 const apagar = (col, id) => naFila(() => doc(col, id).delete(), () => loja[col].delete(id));
-const mudarConfig = campos => naFila(() => doc('app', 'config').update(campos), () => { loja.config = { ...loja.config, ...campos }; });
+const mudarConfig = campos => naFila(() => doc('app', 'config')[loja.config ? 'update' : 'set'](campos), () => { loja.config = { ...loja.config, ...campos }; });
 
 const recado = (tipo, texto, extra = {}) => gravar('recados', novoId('r'), { tipo, texto, data: hoje(), em: new Date().toISOString(), aberto: true, ...extra });
 
