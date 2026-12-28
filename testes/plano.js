@@ -1,5 +1,5 @@
 /* As mudanças no plano inteiro, em muitas situações: rotina nova com qualquer conjunto de dias, volta de pausas de vários tamanhos e metas novas.
-   node testes/plano.js */
+   node testes/plano.js. Com "parte do nome", só os casos que têm essa parte. */
 const assert = require('assert/strict'), fs = require('fs'), path = require('path');
 const R = require('../regras.js'), P = require('../plano.js'), M = require('../montar.js'), I = require('../ia.js');
 const x = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'exemplo/dados.json'), 'utf8')), lista = o => Object.entries(o).map(([id, d]) => ({ id, ...d }));
@@ -78,6 +78,15 @@ casos.push(['o Claude entende o pedido, e o app monta o plano inteiro', () => {
   for (const igual of [{ meta: null, dias: null }, { meta: { km: 21.1, tempo: '2:15:00', data: prova.data }, dias: ['terça', 'quinta', 'sábado'] }]) { const s = ler(igual); assert.equal(s.config, undefined); assert.equal(s.mudancas.length, 0); }
   const parado = I.lerIA(ctx({ cfg: { ...x.config, status: 'parado', pausa: { motivo: 'ferias', desde: '2026-12-26' } } }), nada, { fala: 'Certo.', meta: { km: 10, tempo: null, data: null } }); assert.equal(parado.config, undefined);
 }]);
+casos.push(['o arquivo do widget: diz se mudou, e um plano de um ano cabe em 16 KB', () => {
+  const pasta = fs.mkdtempSync(path.join(require('os').tmpdir(), 'folego-widget-')), arq = n => path.join(pasta, n), hoje = R.iso(new Date()), linhas = l => l.map(({ id, ...data }) => JSON.stringify({ id, data })).join('\n');
+  const c = ctx({ hoje, corridas: [{ id: 'k', data: R.soma(hoje, -3), km: 12, seg: 4500 }], cfg: { ...x.config, inicio: R.soma(hoje, -28), diasLivres: [1, 2, 4, 6, 0], base: { semanaKm: 30, longaKm: 12 } }, treinos: [] });
+  const gerar = (d, ...mais) => { fs.writeFileSync(arq('app'), linhas([{ id: 'config', ...d.cfg }])); fs.writeFileSync(arq('treinos'), linhas(d.treinos)); return require('child_process').execFileSync(process.execPath, [path.join(__dirname, '../ferramentas/widget.js'), `app=${arq('app')}`, `treinos=${arq('treinos')}`, `saida=${arq('novo.json')}`, ...mais], { encoding: 'utf8' }).trim().split('\n').pop(); };
+  const longo = depois(c, M.novaMeta(c, { km: 42.2, metaSeg: null, data: R.soma(hoje, 360), nome: '' })); assert.ok(longo.treinos.length > 150, `${longo.treinos.length} treinos`); gerar(longo);
+  const texto = fs.readFileSync(arq('novo.json'), 'utf8'), d = JSON.parse(texto); assert.ok(Buffer.byteLength(texto) <= 16001); assert.equal(d.treinos.length, longo.treinos.length, 'o gráfico das semanas precisa de todos'); for (const t of d.treinos.filter(t => t.dia >= hoje && t.dia <= R.soma(hoje, 35))) assert.ok(t.id && t.nome && t.ritmo, t.dia); assert.ok(d.treinos.some(t => !t.id));
+  fs.copyFileSync(arq('novo.json'), arq('atual.json')); assert.equal(gerar(longo, `atual=${arq('atual.json')}`), 'Igual'); const t = futuros(longo)[0]; assert.equal(gerar({ ...longo, treinos: longo.treinos.map(k => k === t ? { ...k, km: k.km + 1 } : k) }, `atual=${arq('atual.json')}`), 'Mudou');
+  if (process.env.GUARDAR) fs.copyFileSync(arq('atual.json'), process.env.GUARDAR); fs.rmSync(pasta, { recursive: true });
+}]);
 
-let ruim = 0; for (const [nome, f] of casos) try { f(); console.log('ok  ', nome); } catch (e) { ruim = 1; console.log('ERRO', nome, '\n    ', String(e.stack).split('\n').slice(0, 6).join('\n     ')); }
+let ruim = 0; for (const [nome, f] of casos.filter(([n]) => !process.argv[2] || n.includes(process.argv[2]))) try { f(); console.log('ok  ', nome); } catch (e) { ruim = 1; console.log('ERRO', nome, '\n    ', String(e.stack).split('\n').slice(0, 6).join('\n     ')); }
 process.exit(ruim);

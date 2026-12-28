@@ -109,11 +109,11 @@ Sem `app/config`, o app abre com "Criar meu plano": pergunta a meta, os dias liv
 
 ## Widget do iPhone
 
-O widget mostra o próximo treino e a semana, com atalhos para registrar a corrida e abrir o plano. Ele não lê o banco do app: leva o plano num arquivo, `data.json`. Depois de mudar treinos, meta ou `status`:
+O widget mostra o próximo treino e a semana, com atalhos para registrar a corrida e abrir o plano. Ele não lê o banco do app: leva o plano num arquivo, `data.json`. O app também não consegue atualizar o widget: o que a pessoa registra ou aprova dentro dele só chega ao widget quando o Claude faz isto.
 
-1. Grave `app` e `treinos` em arquivos (`db_list` com `as_file: true`).
-2. `node ferramentas/widget.js app=… treinos=… saida=data.json`
-3. Atualize o artefato do widget com `publish_files`, `mode: "patch"`, só com o `data.json`. O iPhone costuma mostrar em minutos, mas pode levar mais de uma hora.
+1. Grave `app` e `treinos` em arquivos (`db_list` com `as_file: true`) e baixe o `data.json` que está no ar (`read_file` com `paths`).
+2. `node ferramentas/widget.js app=… treinos=… atual=DATA-JSON-NO-AR saida=data.json`. A última linha diz "Igual" (acabou) ou "Mudou".
+3. Se mudou, atualize o artefato do widget com `publish_files`, `mode: "patch"`, só com o `data.json`. O iPhone costuma mostrar em minutos, mas pode levar mais de uma hora.
 
 Para mudar o desenho, siga a skill iphone-widget-builder. O programa dele (`widget.js` e `widget.json`) está no próprio artefato.
 
