@@ -15,7 +15,7 @@ const loja = {
 };
 for (const c of COLECOES) loja[c] = new Map();
 
-let banco = null, aoMudar = () => {};
+let banco = null, aoMudar = () => {}, iaPronta = Promise.resolve(); // iaPronta: já se sabe se o Claude responde nesta tela
 const lista = col => [...loja[col]].map(([id, d]) => ({ id, ...d }));
 const contexto = () => ({ cfg: loja.config, treinos: lista('treinos'), corridas: lista('corridas'), hoje: hoje() });
 const pronto = () => loja.config !== undefined && (demo || COLECOES.every(c => chegou.has(c)));
@@ -24,7 +24,7 @@ const pronto = () => loja.config !== undefined && (demo || COLECOES.every(c => c
 async function abrirDados(avisar) {
   aoMudar = avisar;
   if (demo) return abrirVitrine();
-  for (const [nome, onde] of [['assets', 'fotos'], ['downloads', 'descargas'], ['sample', 'ia']]) usar(nome).then(x => { loja[onde] = x; aoMudar(); });
+  for (const [nome, onde] of [['assets', 'fotos'], ['downloads', 'descargas'], ['sample', 'ia']]) { const p = usar(nome).then(x => { loja[onde] = x; aoMudar(); }); if (onde === 'ia') iaPronta = p; }
   conferirSinal();
   banco = await usar('db');
   if (!banco) { loja.fechado = true; return aoMudar(); }
@@ -62,9 +62,10 @@ function ouvir(nome, onde, vazio, receber) {
     conferirSinal(); aoMudar();
   });
 }
+const confirmado = () => certas.size > COLECOES.length; // o banco confirmou tudo: nada do que aparece é só o que estava guardado no aparelho
 let relogio = 0;
 function conferirSinal() {
-  if (certas.size > COLECOES.length) { clearTimeout(relogio); relogio = 0; loja.semSinal = false; }
+  if (confirmado()) { clearTimeout(relogio); relogio = 0; loja.semSinal = false; }
   else relogio ||= setTimeout(() => { loja.semSinal = true; aoMudar(); }, 10000);
 }
 

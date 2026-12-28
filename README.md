@@ -13,7 +13,8 @@ App pessoal de corrida. Mostra o treino do dia e o plano, recebe as corridas com
 | Telas | `index.html`, `estilo.css`, `telas.js` |
 | Leitura e gravação | `dados.js`: no Claude, o banco do artefato; aqui, os dados inventados de `exemplo/` |
 | Regras de segurança do plano | `regras.js` |
-| Pergunta ao Claude dentro do app | `ia.js` |
+| Propostas de mudança, rotina nova e volta de uma pausa | `plano.js` |
+| Pedido ao Claude dentro do app, e a leitura da resposta | `ia.js` |
 | Cópia dos dados numa página que abre sozinha | `copia.js` |
 | Programas que o Claude usa: conferir o plano, copiar e repor os dados, atualizar o widget | `ferramentas/` |
 | Instruções para o Claude | `docs/manual-do-claude.md` |
@@ -31,8 +32,9 @@ npm test
 
 | Teste | O que confere |
 |---|---|
+| `testes/plano.js` | as contas da rotina nova e da volta de uma pausa, em centenas de situações |
 | `testes/telas.js` | as telas, com os dados inventados |
-| `testes/app.js` | o app dentro de um Claude de mentira: gravar, enviar imagem, perguntar, ficar sem internet |
+| `testes/app.js` | o app dentro de um Claude de mentira: gravar, enviar imagem, pedir ao Claude em segundo plano, ficar sem internet |
 | `testes/vitrine.js` | que a vitrine avisa que é inventada, não guarda nada e não fala com nenhum outro site. Com `SITE=https://…` testa a que está no ar |
 
 ## Licenças de terceiros

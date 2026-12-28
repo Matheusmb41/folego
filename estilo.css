@@ -52,6 +52,15 @@ h3{font:600 17px/1.3 var(--texto)}
 #abas button{display:grid;justify-items:center;gap:1px;min-height:52px;padding:5px 0 4px;border:0;background:none;color:var(--tinta2);font-size:13px;line-height:1.2}
 #abas button[aria-current]{color:var(--tinta);font-weight:600}
 #abas .mais svg{box-sizing:content-box;width:18px;height:18px;padding:3px;background:var(--tinta);color:var(--papel);border-radius:50%;stroke-width:2.6}
+#claude button{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px max(16px,calc((100% - 560px)/2));border:0;border-top:1px solid var(--linha);background:var(--papel);text-align:left;line-height:1.25}
+#claude button.sua{background:var(--chama);color:#15171a;border-color:transparent}
+#claude span{flex:1}
+#claude strong,#claude small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#claude strong{font-weight:600}
+#claude small{font-size:14px;color:var(--tinta2)}
+#claude .sua small{color:inherit}
+svg.gira{animation:gira 1.1s linear infinite}
+@keyframes gira{to{transform:rotate(1turn)}}
 .faixa{background:var(--chama);color:#15171a;font-size:15px;padding:9px 16px;text-align:center}
 .corpo{padding-block:22px 34px;display:grid;gap:26px}
 
@@ -261,6 +270,7 @@ thead th{color:var(--tinta2);border-top:0}
 #dica{position:fixed;z-index:5;pointer-events:none;background:var(--tinta);color:var(--papel);border-radius:8px;padding:8px 11px;font-size:14px;line-height:1.3;max-width:220px}
 #dica b{display:block;font:600 19px/1.1 var(--num)}
 #aviso{position:fixed;left:16px;right:16px;bottom:calc(78px + env(safe-area-inset-bottom));display:grid;justify-items:center;pointer-events:none}
+#app:has(#claude button)~#aviso{bottom:calc(140px + env(safe-area-inset-bottom))}
 #aviso div{pointer-events:auto;display:flex;align-items:center;gap:14px;background:var(--tinta);color:var(--papel);border-radius:10px;padding:6px 16px;min-height:48px;max-width:520px;box-shadow:var(--sombra)}
 #aviso button{border:0;background:none;color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;min-height:44px}
 

@@ -15,6 +15,12 @@ const casos = [
   aspecto('claro', {}), aspecto('escuro', { tema: 'dark' }), aspecto('estreito', { w: 320, h: 568 }), aspecto('computador', { w: 1280, h: 800 }), aspecto('vitrine', { vitrine: true }),
   aspecto('segunda', { data: '2026-12-28T07:00:00' }), aspecto('prova', { data: '2027-03-21T07:00:00' }), aspecto('depois', { data: '2027-04-02T07:00:00' }), aspecto('antes', { data: '2026-11-25T07:00:00' }),
 
+  ...[['estreita', { w: 320, h: 568, tema: 'dark' }], ['no computador', { w: 1280, h: 800 }]].map(([nome, op]) => [`a faixa e a pergunta do Claude, ${nome}: nada cortado`, op, async (p, { foto, sobra }) => {
+    const longa = 'Você consegue correr na quinta de manhã, antes do trabalho, ou prefere trocar com a corrida longa do fim de semana?';
+    await p.evaluate(t => window.teste.gravar('recados/p1', { tipo: 'pedido', texto: 'Pedi ao Claude: x', data: '2026-12-26', em: '2026-12-26T12:00:00Z', aberto: true, etapa: 'pronto', erro: '', falas: [{ de: 'voce', texto: 'Quinta à noite não dá.' }], resposta: { em: '2026-12-26T12:00:00Z', nota: 'm-1', fala: 'Dá para ajustar.', pergunta: { texto: t, opcoes: ['Quinta de manhã, antes do trabalho', 'Trocar com o fim de semana', 'Tanto faz'] }, corridas: [], faltou: [], mudancas: [], resumo: '', revisao: null, avisos: [], minhas: false } }), longa);
+    await p.waitForTimeout(200); for (const a of ABAS) { await clicar(p, `#a-${a}`); assert.equal(await p.evaluate(() => { const b = document.querySelector('#bClaude'), t = document.querySelector('#abas').getBoundingClientRect(), r = b.getBoundingClientRect(); return r.right <= innerWidth && Math.abs(r.bottom - t.top) < 1 && b.scrollWidth <= b.clientWidth; }), true, a); } await foto(`faixa-${op.w}`);
+    await clicar(p, '#bClaude'); assert.equal(await sobra(), 0); assert.match(await folha(p), /Quinta de manhã, antes do trabalho/); await foto(`pergunta-${op.w}`);
+  }]),
   ['registrar: cobra o que falta e escreve o tempo sozinho', {}, async p => {
     await clicar(p, '[data-a=estouBem]'); await clicar(p, '.peito [data-a=registrar]'); await clicar(p, '#r-form button[type=submit]'); assert.notEqual(await p.textContent('#r-erro'), '');
     await p.fill('#r-km', '7,1'); await p.focus('#r-tempo'); await p.keyboard.type('5230'); assert.equal(await p.inputValue('#r-tempo'), '52:30'); assert.match(await p.textContent('#r-conta'), /7:24 por km/);
@@ -25,7 +31,7 @@ const casos = [
     await clicar(p, '[data-a=naoBem]'); await clicar(p, '#m-form button[type=submit]'); assert.notEqual(await p.textContent('#m-erro'), '');
     await marcar(p, 'motivo', 'dor'); await p.fill('#m-onde', 'Joelho direito'); await marcar(p, 'forca', 'forte'); await clicar(p, '#m-form button[type=submit]'); await clicar(p, '#folha .bts [data-a=fechar]');
     assert.equal(await dados(p, () => loja.config.status), 'parado'); assert.ok(await dados(p, () => lista('recados').some(r => /Joelho direito/.test(r.texto))));
-    await clicar(p, '[data-a=voltar]'); assert.equal(await dados(p, () => loja.config.status), 'voltando'); await clicar(p, '[data-a=despausar]'); assert.equal(await dados(p, () => loja.config.status), 'ativo');
+    await clicar(p, '[data-a=voltar]'); assert.equal(await dados(p, () => loja.config.status), 'ativo', 'no mesmo dia não há o que propor');
   }],
   ['não estou bem, com dor leve: vira recado, e o recado conta a melhora', {}, async p => {
     await clicar(p, '[data-a=naoBem]'); await marcar(p, 'motivo', 'dor'); await p.fill('#m-onde', 'Tornozelo'); await marcar(p, 'forca', 'leve'); await clicar(p, '#m-form button[type=submit]'); await clicar(p, '#folha .bts [data-a=fechar]');
@@ -45,9 +51,6 @@ const casos = [
     const avaliada = () => dados(p, () => !!loja.corridas.get('c-1217').avaliacao); await clicar(p, '#a-corridas');
     await clicar(p, '#c-c-1217'); await clicar(p, '[data-a=editarCorrida]'); await p.fill('#r-nota', 'Só mudei a anotação.'); await clicar(p, '#r-form button[type=submit]'); await p.waitForTimeout(200); assert.equal(await avaliada(), true);
     await clicar(p, '#c-c-1217'); await clicar(p, '[data-a=editarCorrida]'); await p.fill('#r-km', '6'); await clicar(p, '#r-form button[type=submit]'); await p.waitForTimeout(200); assert.equal(await avaliada(), false);
-  }],
-  ['a mensagem para o Claude diz a semana e o que está pendente', { data: '2026-12-28T08:00:00' }, async p => {
-    await clicar(p, '#a-corridas'); await clicar(p, '.chama [data-a=levar]'); const m = await p.textContent('#msg'); assert.match(m, /^Oi, Claude\. Veja os dados do meu app de corrida Fôlego/); assert.match(m, /28\/12\/2026 a 03\/01\/2027|28 de dezembro/); assert.match(m, /Pendente/);
   }],
   ['imagens com fundo transparente: os números continuam visíveis', {}, async p => {
     const claro = { preta: 1, opaca: 1 }, escuro = { branca: 1, sombra: 1, soMapa: 1 }; await clicar(p, '#a-mais');

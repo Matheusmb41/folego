@@ -10,6 +10,7 @@ module.exports = ({ docs, sem = [] }) => {
     erro: null,      // código com que as gravações falham
     cache: false,    // os dados que chegam são os guardados, sem confirmação
     resposta: undefined, pedidos: [], arquivos: [], // o que o Claude responde ({code} é erro), o que o app pediu, o que o app baixou
+    responder: () => {}, // responde ao pedido que está esperando
     docs: () => Object.fromEntries([...mapa].sort()),
     gravar(onde, d) { mapa.set(onde, congelar(copia(d))); T.avisar(); },
     apagar(onde) { mapa.delete(onde); T.avisar(); },
@@ -40,7 +41,7 @@ module.exports = ({ docs, sem = [] }) => {
     limits: async () => ({ maxPromptBytes: 262144, images: { maxCount: 4, maxInputBytes: 2e7, mediaTypes: ['image/jpeg'] } }),
     json: (texto, { signal, images = [] } = {}) => new Promise((ok, nao) => {
       signal?.addEventListener('abort', () => nao({ code: 'cancelled' })); T.pedidos.push({ texto, imagens: images.map(i => i.size) });
-      const r = T.resposta; if (r !== undefined) setTimeout(() => r.code ? nao(r) : ok(copia(r)), 60);
+      T.responder = r => r.code ? nao(r) : ok(copia(r)); if (T.resposta !== undefined) setTimeout(T.responder, 60, T.resposta);
     }),
   });
   const tudo = { db, assets, downloads, sample };

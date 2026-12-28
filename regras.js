@@ -92,28 +92,33 @@ function maiorAntes(ctx, data, dias = 30) {
   return m;
 }
 
-/* As quatro regras do fluxograma: corrida longa, km da semana, semana leve e descanso */
+/* config.base é o que o corpo já aguentava antes do plano, ou antes de uma pausa. Vale da semana `de` até a `ate`: sem isso, as 4 primeiras. */
+const naBase = (ctx, n) => { const b = ctx.cfg.base; return !!b && n >= (b.de || 1) && n <= (b.ate || 4); };
+/* a semana em que o corpo se recupera: leve no plano, parada, ou das primeiras depois de uma pausa */
+const alivio = (ctx, n) => semanaLeve(ctx, n) || (n > 1 && !cargaSemana(ctx, n)) || (!!ctx.cfg.base?.de && naBase(ctx, n) && cargaSemana(ctx, n) <= 0.85 * ctx.cfg.base.semanaKm);
+
+/* As quatro regras do fluxograma: corrida longa, km da semana, semana leve e descanso. passa: quantos km estão acima do limite */
 function conferir(ctx, n) {
-  const r = ctx.cfg.regras, base = ctx.cfg.base || {}, dias = diasSemana(ctx, n), saida = [];
+  const r = ctx.cfg.regras, base = naBase(ctx, n) ? ctx.cfg.base : {}, dias = diasSemana(ctx, n), saida = [];
   const doPlano = ctx.treinos.filter(t => dias.includes(t.data) && t.status !== 'perdido');
 
   const longo = doPlano.filter(t => t.tipo !== 'prova').sort((a, b) => b.km - a.km)[0];
   if (longo) {
-    const antes = Math.max(maiorAntes(ctx, longo.data), n <= 4 ? base.longaKm || 0 : 0);
+    const antes = Math.max(maiorAntes(ctx, longo.data), base.longaKm || 0);
     const teto = antes * (1 + r.longaPct / 100);
-    saida.push({ id: 'longa', nome: 'Corrida longa', ok: !antes || longo.km <= teto + 0.05,
+    saida.push({ id: 'longa', nome: 'Corrida longa', ok: !antes || longo.km <= teto + 0.05, passa: antes ? longo.km - teto : 0,
       texto: `${fmtKm(longo.km)} km. O limite é ${fmtKm(teto)} km, ${r.longaPct}% acima da maior dos 30 dias antes.` });
   }
 
   const total = cargaSemana(ctx, n);
-  let ref = n <= 4 ? base.semanaKm || 0 : 0;
+  let ref = base.semanaKm || 0;
   for (let i = Math.max(1, n - 4); i < n; i++) ref = Math.max(ref, cargaSemana(ctx, i));
   const tetoSem = ref * (1 + r.semanaPct / 100);
-  if (total) saida.push({ id: 'semana', nome: 'Km da semana', ok: !ref || total <= tetoSem + 0.05,
+  if (total) saida.push({ id: 'semana', nome: 'Km da semana', ok: !ref || total <= tetoSem + 0.05, passa: ref ? total - tetoSem : 0,
     texto: `${fmtKm(total)} km. O limite é ${fmtKm(tetoSem)} km, ${r.semanaPct}% acima da maior das 4 semanas antes.` });
 
-  let prox = n; while (prox <= ctx.cfg.semanas && !semanaLeve(ctx, prox)) prox++;
-  let ult = n; while (ult > 0 && !semanaLeve(ctx, ult)) ult--;
+  let prox = n; while (prox <= ctx.cfg.semanas && !alivio(ctx, prox)) prox++;
+  let ult = n; while (ult > 0 && !alivio(ctx, ult)) ult--;
   const semAlivio = n - ult;
   saida.push({ id: 'leve', nome: 'Semana leve', ok: semAlivio < r.leveCada,
     texto: ult === n ? 'Esta semana é leve, para o corpo se recuperar.'
@@ -149,4 +154,4 @@ function preverProva(ctx, km) {
     .sort((a, b) => a.seg - b.seg)[0] || null;
 }
 
-if (typeof module !== 'undefined') module.exports = { TIPOS, SENT, FORCA, DIAS, iso, dt, soma, difDias, diaSem, cap, horas, fmtKm, fmtTempo, fmtRitmo, fmtFaixa, lerKm, lerTempo, mascaraTempo, kmParte, segTreino, partePrincipal, ritmoDe, ajustarPartes, semanaDe, diasSemana, somaKm, kmPlanejado, kmFeito, semanaLeve, cargaSemana, conferir, conferirMudanca, preverProva, dataCurta, dataMini, dataLonga, intervalo };
+if (typeof module !== 'undefined') module.exports = { TIPOS, SENT, FORCA, DIAS, DIAS3, iso, dt, soma, difDias, diaSem, cap, horas, fmtKm, fmtTempo, fmtRitmo, fmtFaixa, lerKm, lerTempo, mascaraTempo, kmParte, segTreino, partePrincipal, ritmoDe, ajustarPartes, semanaDe, diasSemana, somaKm, kmPlanejado, kmFeito, semanaLeve, cargaSemana, naBase, conferir, noDia, conferirMudanca, preverProva, dataCurta, dataMini, dataLonga, intervalo };

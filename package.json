@@ -3,7 +3,7 @@
   "private": true,
   "description": "Ferramentas para testar o app. O app em si não precisa de instalação.",
   "scripts": {
-    "test": "node testes/telas.js && node testes/app.js && node testes/vitrine.js"
+    "test": "node testes/plano.js && node testes/telas.js && node testes/app.js && node testes/vitrine.js"
   },
   "devDependencies": {
     "playwright": "1.63.0"
