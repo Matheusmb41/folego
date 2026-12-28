@@ -94,7 +94,8 @@ Um pedido aberto, em `lendo` e com `erro`, pode ser respondido daqui: grave a av
 | Semana leve | no máximo três semanas seguidas sem uma leve (15% menos km ou mais) |
 | Descanso | pelo menos 2 dias sem correr e nenhum treino puxado em dias seguidos |
 
-- Menos km agora baixa o limite das semanas seguintes. No app, `plano.js` encolhe essas semanas sozinho e junta isso à proposta.
+- Menos km agora baixa o limite das semanas seguintes. No app, `plano.js` encolhe essas semanas sozinho e junta isso à proposta. Então não diga que o resto do plano segue igual: conte quanto as semanas encurtam.
+- Uma proposta que a pessoa recusou fica em `recados`, com `decisao: "nao"`. Não repita a mesma, a não ser que ela peça ou que apareça dor.
 - Pausa (`status: "parado"`): não proponha treino.
 - Outra meta, outros dias ou volta de uma pausa: não monte à mão. São contas do app, que mostra como o plano fica e só muda com o sim: `novaMeta` e `voltar` em `montar.js`, `novaRotina` em `plano.js`. Se a pessoa pedir isso no chat, use as mesmas funções. Elas devolvem `mudancas` e `config`, e `contarMeta` e `contarRotina` escrevem o resumo. Meta e dias novos valem da segunda que vem em diante (ou de hoje, se hoje é segunda). A data que a pessoa escolheu fica, mesmo perto demais: aí a conta avisa e diz qual é a primeira segura.
 

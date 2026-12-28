@@ -470,6 +470,7 @@ const folhaPausa = () => ({ titulo: 'Pausar o plano', html: `<p>Os treinos somem
    etapa: lendo (falta o Claude responder), gravando (salvando a avaliação), pronto (a pessoa lê ou decide) e mudando (ela disse sim).
    A rotina nova e a volta de uma pausa são contas do app: já nascem em `pronto`, com a proposta. */
 const pedidos = () => lista('recados').filter(r => r.tipo === 'pedido').sort(porEm), aberto = () => pedidos().filter(d => d.aberto).pop();
+const emUmaLinha = r => r.resumo || r.mudancas.filter(m => !m.app).slice(0, 3).map(m => `${(m.antes || m.depois).titulo}: ${m.depois ? comoFica({ ...loja.treinos.get(m.id), ...m.antes, ...m.depois }) : 'fora do plano'}.`).join(' '); // a proposta, contada pelo Claude ou pelo que muda
 const guardar = (id, campos) => gravar('recados', id, { ...loja.recados.get(id), ...campos });
 const propoe = r => r.mudancas.length > 0 || !!r.config, decide = d => d?.etapa === 'pronto' && (d.resposta.pergunta || propoe(d.resposta)); // a pessoa ainda precisa responder
 const SEM_IA = ['sem_ia', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'];
@@ -519,11 +520,12 @@ async function andar(id) {
 /* A leitura. A proposta que passa dos limites volta para o Claude até duas vezes, com o motivo. */
 async function perguntar(d, signal) {
   if (loja.ia === undefined && !demo) await iaPronta; if (!loja.ia && !demo) throw { code: 'sem_ia' };
-  const max = demo ? 0 : (await loja.ia.limits().catch(() => null))?.images?.maxCount || 0, comNumeros = k => k.km && k.seg ? 1 : 0, revisoes = lista('semanas').sort((a, b) => b.id - a.id).slice(0, 2); let recusa = [], r, p, em, cega = false;
+  const max = demo ? 0 : (await loja.ia.limits().catch(() => null))?.images?.maxCount || 0, comNumeros = k => k.km && k.seg ? 1 : 0, revisoes = lista('semanas').sort((a, b) => b.id - a.id).slice(0, 2);
+  const negadas = pedidos().filter(x => x.decisao === 'nao' && !x.resposta.conta && x.data >= soma(hoje(), -14)).slice(-3).map(x => ({ dia: x.data, proposta: emUmaLinha(x.resposta) })); let recusa = [], r, p, em, cega = false;
   for (let vez = 0; vez < 3; vez++) {
     const c = contexto(); p = pendentes(c); em = new Date().toISOString();
     const vistas = cega ? [] : (await Promise.all(p.corridas.filter(k => k.imagem).sort((a, b) => comNumeros(a) - comNumeros(b)).slice(0, max).map(async k => ({ id: k.id, foto: await baixarFoto(k.imagem).catch(() => null) })))).filter(x => x.foto);
-    const pedir = () => loja.ia.json(pedidoIA(c, p, { falas: d.falas, revisoes, imagens: vistas.map(x => x.id), recusa, torta: d.erro === 'invalid_json' }), { signal, ...(vistas.length && { images: vistas.map(x => x.foto) }) });
+    const pedir = () => loja.ia.json(pedidoIA(c, p, { falas: d.falas, revisoes, negadas, imagens: vistas.map(x => x.id), recusa, torta: d.erro === 'invalid_json' }), { signal, ...(vistas.length && { images: vistas.map(x => x.foto) }) });
     let bruta; try { bruta = await (demo ? respostaVitrine(c, p, d.falas) : pedir()); } catch (er) { if (!['image_rejected', 'images_unavailable'].includes(er?.code) || cega) throw er; cega = true; vez--; continue; } // sem a imagem, o Claude ainda avalia o que tem números
     /* a pessoa continuou usando o app: a corrida que ela mudou espera a próxima avaliação, e a proposta é conferida com o plano de agora */
     const agora = contexto(); p = { ...p, corridas: p.corridas.filter(k => ['data', 'km', 'seg', 'treinoId', 'sentimento', 'avaliacao'].every(x => (loja.corridas.get(k.id)?.[x] ?? null) === (k[x] ?? null))) };
@@ -550,8 +552,7 @@ async function mudarPlano({ id, ...d }) {
   for (const m of falta) { await comCalma(() => m.depois ? escrever(m.id, m.depois) : apagar('treinos', m.id)); fazendo.feito++; }
   const vazio = x => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).map(k => [k, null])) : null; // o banco junta os campos de um objeto: para desfazer, os que não existiam voltam a ser nulos
   const criou = !loja.config, antes = !criou && r.config && Object.fromEntries(Object.keys(r.config).map(k => [k, loja.config[k] && vazio(r.config[k]) ? { ...vazio(r.config[k]), ...loja.config[k] } : loja.config[k] ?? null])); if (r.config) await mudarConfig(r.config);
-  const pedidas = r.mudancas.filter(m => !m.app), resto = r.mudancas.length - pedidas.length, texto = r.resumo || pedidas.slice(0, 3).map(m => `${(m.antes || m.depois).titulo}: ${m.depois ? comoFica({ ...m.antes, ...loja.treinos.get(m.id) }) : 'saiu do plano'}.`).join(' ');
-  await fecharAvisos(r, `${texto}${resto ? ` ${encurtam(resto)} para caber nos limites.` : ''}`); await guardar(id, { aberto: false, etapa: 'pronto', erro: '', decisao: 'sim' });
+  const resto = r.mudancas.filter(m => m.app); await fecharAvisos(r, `${emUmaLinha(r)}${resto.length ? ` ${encurtam(contexto(), resto)} para caber nos limites.` : ''}`); await guardar(id, { aberto: false, etapa: 'pronto', erro: '', decisao: 'sim' });
   avisar(criou ? 'Pronto, este é o seu plano.' : 'Pronto, o plano mudou.', !criou && (async () => {
     for (const m of r.mudancas) await comCalma(() => !m.antes ? apagar('treinos', m.id) : m.depois ? mudar('treinos', m.id, Object.fromEntries(Object.keys(m.depois).map(k => [k, m.antes[k]]))) : gravar('treinos', m.id, m.antes));
     if (antes) await mudarConfig(antes); await apagar('mudancas', r.nota); await guardar(id, { decisao: 'desfeita' });
@@ -610,12 +611,18 @@ const folhaClaude = () => {
       : propoe(r) ? `<div class="bts">${falhas.length || vencida ? bt('outraIA', conta ? 'Refazer a conta' : 'Pedir outra proposta') : bt('sim', r.sim || 'Sim, mudar o plano')}${bt('encerrar', r.nao || 'Não mudar', 1, 'data-v="nao"')}</div>${conta ? r.meta && !falhas.length && !vencida ? '<button class="lk" data-a="outraIA">Mudar a distância, o tempo ou a data</button>' : '' : mais('Prefiro outra coisa', 'O que você prefere?', 'Pode ser na sexta?')}`
       : `<div class="bts">${bt('fechar', 'Entendi')}</div>${mais('Responder', 'Sua mensagem', '')}`}` };
 };
-const encurtam = n => n === 1 ? 'Mais um treino encurta' : `Mais ${n} treinos encurtam`; // os que o app encolheu nas semanas seguintes
+/* Os treinos que o app encolheu nas semanas seguintes. Um por um seriam dezenas de linhas: quando são muitos, conta por semana. */
+const semanasDe = (c, ms) => [...new Set(ms.map(m => semanaDe(c, m.antes.data)))].sort((a, b) => a - b);
+const encurtam = (c, ms) => { const ns = semanasDe(c, ms); return ms.length === 1 ? 'Mais um treino encurta' : `Mais ${ms.length} treinos encurtam${ns.length > 1 ? `, da semana ${ns[0]} à ${ns[ns.length - 1]},` : ''}`; };
+function semanasCurtas(c, r, ms) {
+  const d = { ...c, treinos: aplicar(c.treinos, r.mudancas) }, ns = semanasDe(c, ms), fica = n => `de ${fmtKm(kmPlanejado(c, n))} para ${fmtKm(kmPlanejado(d, n))} km`, fim = ns[ns.length - 1];
+  return `<p>Para caber nos limites, as próximas semanas também encurtam: a semana ${ns[0]} vai ${fica(ns[0])}, e a ${fim}, ${fica(fim)}.</p><details><summary>Ver semana por semana</summary><ul class="pilha">${ns.map(n => { const dias = diasSemana(c, n); return `<li><h3>Semana ${n}: ${fica(n)}</h3><p class="peq">${intervalo(dias[0], dias[6])}</p></li>`; }).join('')}</ul></details>`;
+}
 /* poucas mudanças: uma por uma. Muitas: como ficam as semanas */
 function listaMudancas(c, r) {
   const uma = ({ id, antes, depois }) => { const t = loja.treinos.get(id) || antes; return `<li><h3>${e((antes || depois).titulo)}</h3>${antes ? `<p class="peq">Agora: ${comoFica({ ...t, ...antes })}</p>` : ''}<p>${!depois ? 'Sai do plano' : depois.status === 'perdido' ? 'Fica como perdido' : `${antes ? 'Fica' : 'Treino novo'}: ${comoFica({ ...t, ...depois })}`}</p></li>`; };
   const pedidas = r.mudancas.filter(m => !m.app), doApp = r.mudancas.filter(m => m.app);
-  if (pedidas.length <= 8) return `<section class="papel bloco"><h2>Mudança no plano</h2><ul class="pilha">${pedidas.map(uma).join('')}</ul>${doApp.length ? `<details><summary>${encurtam(doApp.length)} para caber nos limites</summary><ul class="pilha">${doApp.map(uma).join('')}</ul></details>` : ''}</section>`;
+  if (pedidas.length <= 8) return `<section class="papel bloco"><h2>Mudança no plano</h2><ul class="pilha">${pedidas.map(uma).join('')}</ul>${doApp.length > 6 ? semanasCurtas(c, r, doApp) : doApp.length ? `<details><summary>${encurtam(c, doApp)} para caber nos limites</summary><ul class="pilha">${doApp.map(uma).join('')}</ul></details>` : ''}</section>`;
   const d = { ...c, cfg: { ...c.cfg, ...r.config }, treinos: aplicar(c.treinos, r.mudancas) }, datas = r.mudancas.map(m => m.depois?.data || m.antes?.data).filter(x => x >= c.hoje).sort(), n0 = Math.max(1, semanaDe(d, datas[0] || c.hoje));
   const semana = n => { const dias = diasSemana(d, n), ts = d.treinos.filter(t => dias.includes(t.data) && t.status !== 'perdido').sort(porData); return `<li class="regra" style="display:block"><h3>Semana ${n}, ${intervalo(dias[0], dias[6])}: ${fmtKm(somaKm(ts))} km</h3><p class="peq">${ts.length ? ts.map(t => `${DIAS3[diaSem(t.data)]} ${fmtKm(t.km)} km${t.tipo === 'prova' ? ' (prova)' : ''}`).join(', ') : 'Sem corrida'}</p></li>`; };
   const ns = Array.from({ length: Math.max(0, d.cfg.semanas - n0 + 1) }, (_, i) => n0 + i);
