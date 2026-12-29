@@ -113,7 +113,7 @@ O widget mostra o próximo treino e a semana, com atalhos para registrar a corri
 
 1. Grave `app` e `treinos` em arquivos (`db_list` com `as_file: true`) e baixe o `data.json` que está no ar (`read_file` com `paths`).
 2. `node ferramentas/widget.js app=… treinos=… atual=DATA-JSON-NO-AR saida=data.json`. A última linha diz "Igual" (acabou) ou "Mudou".
-3. Se mudou, atualize o artefato do widget com `publish_files`, `mode: "patch"`, só com o `data.json`. O iPhone costuma mostrar em minutos, mas pode levar mais de uma hora.
+3. Se mudou, atualize o artefato do widget com `publish_files`, `mode: "patch"`, só com o `data.json`. Gere o arquivo na pasta de trabalho, porque a ferramenta recusa o que está em `/tmp`. O iPhone costuma mostrar em minutos, mas pode levar mais de uma hora.
 
 Para mudar o desenho, siga a skill iphone-widget-builder. O programa dele (`widget.js` e `widget.json`) está no próprio artefato.
 
